@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
@@ -7,13 +7,13 @@ module.exports = {
 
     try {
       await queryInterface.addColumn(
-        'Projects',
-        'deletedAt',
+        "Projects",
+        "deletedAt",
         {
           type: Sequelize.DATE,
-          allowNull: true
+          allowNull: true,
         },
-        { transaction }
+        { transaction },
       );
 
       await transaction.commit();
@@ -27,8 +27,8 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      await queryInterface.removeColumn('Projects', 'deletedAt', {
-        transaction
+      await queryInterface.removeColumn("Projects", "deletedAt", {
+        transaction,
       });
 
       await transaction.commit();
@@ -36,5 +36,5 @@ module.exports = {
       await transaction.rollback();
       throw error;
     }
-  }
+  },
 };

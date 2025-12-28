@@ -24,32 +24,21 @@ class ProjectRepo {
   }
 
   async update(projectId, data, options = {}) {
-    const [_, [project]] = await this.Project.update(
-      data,
-      {
-        where: { id: projectId },
-        returning: true, // Postgres
-        ...options,
-      }
-    );
+    const [_, [project]] = await this.Project.update(data, {
+      where: { id: projectId },
+      returning: true, // Postgres
+      ...options,
+    });
 
     return project;
   }
 
   async archive(projectId, options = {}) {
-    return this.update(
-      projectId,
-      { isArchived: true },
-      options
-    );
+    return this.update(projectId, { isArchived: true }, options);
   }
 
   async unArchive(projectId, options = {}) {
-    return this.update(
-      projectId,
-      { isArchived: false },
-      options
-    );
+    return this.update(projectId, { isArchived: false }, options);
   }
 
   async delete(projectId, options = {}) {
@@ -63,7 +52,7 @@ class ProjectRepo {
       where: { id: projectId },
       ...options,
     });
-  } 
+  }
 }
 
 module.exports = async () => {

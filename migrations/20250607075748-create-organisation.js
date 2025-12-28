@@ -1,46 +1,45 @@
-'use strict';
+"use strict";
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    await queryInterface.createTable('organisation', {
-      
+    await queryInterface.createTable("organisation", {
       orgId: {
         type: Sequelize.INTEGER,
         allowNull: false,
         autoIncrement: true,
-        primaryKey: true
+        primaryKey: true,
       },
       orgName: {
         type: Sequelize.STRING,
-        allowNull: false
+        allowNull: false,
       },
       description: {
         type: Sequelize.STRING,
-        allowNull: true
+        allowNull: true,
       },
       ownerId: {
         type: Sequelize.INTEGER,
         allowNull: false,
         references: {
-          model: 'user_account', // Ensure this matches the Users table name
-          key: 'userId'}
+          model: "user_account", // Ensure this matches the Users table name
+          key: "userId",
+        },
       },
       createdBy: {
         type: Sequelize.STRING,
-        allowNull: false
+        allowNull: false,
       },
       createdAt: {
         allowNull: false,
-        type: Sequelize.DATE
+        type: Sequelize.DATE,
       },
       updatedAt: {
         allowNull: false,
-        type: Sequelize.DATE
-      }
-    }
-  );
+        type: Sequelize.DATE,
+      },
+    });
   },
   async down(queryInterface, Sequelize) {
-    await queryInterface.dropTable('organisation');
-  }
+    await queryInterface.dropTable("organisation");
+  },
 };

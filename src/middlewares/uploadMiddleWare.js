@@ -1,10 +1,10 @@
 // middleware/upload.js
-const multer = require('multer');
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
-const cloudinary = require('../config/cloudinaryConfig');
-const path = require('path');
+const multer = require("multer");
+const { CloudinaryStorage } = require("multer-storage-cloudinary");
+const cloudinary = require("../config/cloudinaryConfig");
+const path = require("path");
 
-const allowedFileTypes = ['image/jpeg', 'image/png', 'image/jpg'];
+const allowedFileTypes = ["image/jpeg", "image/png", "image/jpg"];
 const fileSize = 5 * 1024 * 1024; // 5MB
 
 // ✅ Configure Cloudinary Storage
@@ -17,14 +17,16 @@ const storage = new CloudinaryStorage({
       const timestamp = Date.now();
 
       return {
-        folder: `user_${id}/avatars`,  // Dynamic folder per user
+        folder: `user_${id}/avatars`, // Dynamic folder per user
         public_id: `avatar_${timestamp}`,
         format: ext,
-        transformation: [{ width: 400, height: 400, crop: 'fill', gravity: 'face' }],
+        transformation: [
+          { width: 400, height: 400, crop: "fill", gravity: "face" },
+        ],
       };
     } catch (err) {
-      console.error('Error in Cloudinary params:', err);
-      throw new Error('Error configuring Cloudinary upload.');
+      console.error("Error in Cloudinary params:", err);
+      throw new Error("Error configuring Cloudinary upload.");
     }
   },
 });
@@ -35,7 +37,11 @@ const upload = multer({
   limits: { fileSize },
   fileFilter: (req, file, cb) => {
     if (!allowedFileTypes.includes(file.mimetype)) {
-      return cb(new Error(`Invalid file type. Only ${allowedFileTypes.join(', ')} allowed.`));
+      return cb(
+        new Error(
+          `Invalid file type. Only ${allowedFileTypes.join(", ")} allowed.`,
+        ),
+      );
     }
     cb(null, true);
   },

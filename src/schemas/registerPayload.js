@@ -1,28 +1,23 @@
 module.exports = {
-    type: 'object',
+  type: "object",
   properties: {
     email: {
-      type: 'string',
-      pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+      type: "string",
+      pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
     },
     password: {
-      type: 'string'
+      type: "string",
     },
     firstName: {
-      type: 'string'
+      type: "string",
     },
     lastName: {
-      type: 'string'
+      type: "string",
     },
     phone: {
-      type: 'string'
+      type: "string",
     },
   },
-  required: [
-    'email',
-    'password',
-    'firstName',
-    'lastName'
-  ],
-  additionalProperties: false
+  required: ["email", "password", "firstName", "lastName"],
+  additionalProperties: false,
 };

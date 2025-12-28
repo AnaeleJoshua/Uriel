@@ -1,7 +1,6 @@
 const dbInitialization = require("../models/modelInit");
 // Removed getSequelizeInstance import
 
-
 module.exports = {
   // Get organization by ID
   getOrganisationById: async (req, res) => {
@@ -12,7 +11,7 @@ module.exports = {
       const { orgId } = req.params;
 
       const organisation = await Organisation.findOne(
-        { where: { orgId: orgId }, transaction } // transaction should be in options object here
+        { where: { orgId: orgId }, transaction }, // transaction should be in options object here
       );
 
       if (!organisation) {
@@ -47,9 +46,10 @@ module.exports = {
     const transaction = await sequelize.transaction();
 
     try {
-      const userOrganisations = await Organisation.findAll(
-        { include: [{ model: User, where: { userId } }], transaction }
-      );
+      const userOrganisations = await Organisation.findAll({
+        include: [{ model: User, where: { userId } }],
+        transaction,
+      });
 
       if (!userOrganisations.length) {
         await transaction.rollback();
@@ -101,13 +101,17 @@ module.exports = {
       }
 
       const newOrg = await Organisation.create(
-        { ...payload, createdBy: `${user.firstName} ${user.lastName}`,ownerId:userId },
-        { transaction }
+        {
+          ...payload,
+          createdBy: `${user.firstName} ${user.lastName}`,
+          ownerId: userId,
+        },
+        { transaction },
       );
 
       await UserOrganisation.create(
         { userId, orgId: newOrg.orgId },
-        { transaction }
+        { transaction },
       );
 
       await transaction.commit();
@@ -149,9 +153,10 @@ module.exports = {
     const transaction = await sequelize.transaction();
 
     try {
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
 
       if (!organisation) {
         await transaction.rollback();
@@ -195,9 +200,10 @@ module.exports = {
     const transaction = await sequelize.transaction();
 
     try {
-      const user = await UserOrganisation.findOne(
-        { where: { userId, orgId }, transaction }
-      );
+      const user = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
       if (!user) {
         await transaction.rollback();
         return res.status(404).json({
@@ -205,9 +211,10 @@ module.exports = {
           message: "User not found in the organization",
         });
       }
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
       if (!organisation) {
         await transaction.rollback();
         return res.status(404).json({
@@ -225,9 +232,7 @@ module.exports = {
       }
 
       // Remove the user from the organization
-      await UserOrganisation.destroy(
-        { where: { userId, orgId }, transaction }
-      );
+      await UserOrganisation.destroy({ where: { userId, orgId }, transaction });
 
       await transaction.commit();
       return res.status(200).json({
@@ -252,10 +257,10 @@ module.exports = {
     // Start a transaction
     const { Organisation } = models; // Destructure Organisation from models
 
-
     try {
       const organisationUsers = await User.findAll(
-        { include: [{ model: Organisation, where: { orgId } }] },{transaction: sequelize.transaction() }
+        { include: [{ model: Organisation, where: { orgId } }] },
+        { transaction: sequelize.transaction() },
       );
       if (!organisationUsers.length) {
         return res.status(404).json({
@@ -291,9 +296,10 @@ module.exports = {
     const transaction = await sequelize.transaction();
 
     try {
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
 
       if (!organisation) {
         await transaction.rollback();
@@ -303,9 +309,10 @@ module.exports = {
         });
       }
 
-      const userOrganisation = await UserOrganisation.findOne(
-        { where: { userId, orgId }, transaction }
-      );
+      const userOrganisation = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
 
       if (!userOrganisation) {
         await transaction.rollback();
@@ -315,7 +322,7 @@ module.exports = {
         });
       }
       // Check if the user is already an admin
-      if (userOrganisation.role === 'admin') {
+      if (userOrganisation.role === "admin") {
         await transaction.rollback();
         return res.status(400).json({
           status: "Bad Request",
@@ -324,8 +331,8 @@ module.exports = {
       }
       // Update the user's role to admin
       await UserOrganisation.update(
-        { role: 'admin' },
-        { where: { userId, orgId }, transaction }
+        { role: "admin" },
+        { where: { userId, orgId }, transaction },
       );
 
       await transaction.commit();
@@ -355,9 +362,10 @@ module.exports = {
     const transaction = await sequelize.transaction();
 
     try {
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
 
       if (!organisation) {
         await transaction.rollback();
@@ -367,9 +375,10 @@ module.exports = {
         });
       }
 
-      const userOrganisation = await UserOrganisation.findOne(
-        { where: { userId, orgId }, transaction }
-      );
+      const userOrganisation = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
 
       if (!userOrganisation) {
         await transaction.rollback();
@@ -379,7 +388,7 @@ module.exports = {
         });
       }
       // Check if the user is not an admin
-      if (userOrganisation.role !== 'admin') {
+      if (userOrganisation.role !== "admin") {
         await transaction.rollback();
         return res.status(400).json({
           status: "Bad Request",
@@ -388,8 +397,8 @@ module.exports = {
       }
       // Update the user's role to user
       await UserOrganisation.update(
-        { role: 'user' },
-        { where: { userId, orgId }, transaction }
+        { role: "user" },
+        { where: { userId, orgId }, transaction },
       );
 
       await transaction.commit();

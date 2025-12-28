@@ -34,7 +34,7 @@ paths:
                   type: string
                   example: Password123
       responses:
-        '200':
+        "200":
           description: Login successful
           content:
             application/json:
@@ -47,7 +47,7 @@ paths:
                   refresh_token:
                     type: string
                     description: Token used to request a new access token
-        '401':
+        "401":
           description: Invalid credentials
 
   /auth/register:
@@ -77,7 +77,7 @@ paths:
                   type: string
                   example: "+123456789"
       responses:
-        '201':
+        "201":
           description: User registered successfully
           content:
             application/json:
@@ -93,7 +93,7 @@ paths:
                   refresh_token:
                     type: string
                     description: Token used to obtain new access token
-        '400':
+        "400":
           description: Invalid input
 
   /auth/new-access-token:
@@ -111,7 +111,7 @@ paths:
                   type: string
                   description: Valid refresh token
       responses:
-        '200':
+        "200":
           description: New access token issued
           content:
             application/json:
@@ -121,7 +121,7 @@ paths:
                   access_token:
                     type: string
                     description: Newly generated JWT access token
-        '403':
+        "403":
           description: Forbidden - invalid or expired refresh token
 
   /auth/logout:
@@ -131,7 +131,7 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Logout successful
 
   /auth/confirm-email:
@@ -145,7 +145,7 @@ paths:
           schema:
             type: string
       responses:
-        '200':
+        "200":
           description: Email confirmed successfully
           content:
             application/json:
@@ -155,7 +155,7 @@ paths:
                   access_token:
                     type: string
                     description: New JWT issued upon confirmation
-        '400':
+        "400":
           description: Invalid or expired token
 
   /auth/reset-password:
@@ -173,9 +173,9 @@ paths:
                   type: string
                   example: user@example.com
       responses:
-        '200':
+        "200":
           description: Password reset email sent
-        '400':
+        "400":
           description: Invalid email
 
   /auth/reset-password/confirm:
@@ -194,9 +194,9 @@ paths:
                 password:
                   type: string
       responses:
-        '302':
+        "302":
           description: Redirect to password reset success page
-        '400':
+        "400":
           description: Invalid or expired token
 
   # --- User Management ---
@@ -213,9 +213,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: User retrieved successfully
-        '401':
+        "401":
           description: Unauthorized
 
   /users/update/{id}:
@@ -232,7 +232,7 @@ paths:
           schema: { type: string }
           description: ID of the user to update
       security:
-        - bearerAuth: []   # Ensure this route is protected
+        - bearerAuth: [] # Ensure this route is protected
       requestBody:
         required: true
         content:
@@ -249,7 +249,7 @@ paths:
                 - lastName
                 - phone
       responses:
-        '200':
+        "200":
           description: User updated successfully
           content:
             application/json:
@@ -257,9 +257,9 @@ paths:
                 type: object
                 properties:
                   message: { type: string, example: User updated successfully }
-        '400': { description: Failed to update record }
-        '401': { description: Unauthorized }
-        '404': { description: User not found }
+        "400": { description: Failed to update record }
+        "401": { description: Unauthorized }
+        "404": { description: User not found }
 
   /users/{id}/upload:
     post:
@@ -284,9 +284,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: File uploaded
-        '400':
+        "400":
           description: File upload failed
 
   /users/{id}/avatar:
@@ -302,9 +302,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Avatar retrieved
-        '400':
+        "400":
           description: Avatar not found
 
   /users/{id}/forget-password:
@@ -318,7 +318,7 @@ paths:
           schema:
             type: string
       responses:
-        '200':
+        "200":
           description: Password recovery simulated
 
   # --- Organisation Management ---
@@ -329,9 +329,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Organisations retrieved successfully
-        '404':
+        "404":
           description: No organisations found
     post:
       summary: Create a new organisation
@@ -341,13 +341,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Organisation'
+              $ref: "#/components/schemas/Organisation"
       security:
         - bearerAuth: []
       responses:
-        '201':
+        "201":
           description: Organisation created successfully
-        '400':
+        "400":
           description: Invalid input
 
   /organisations/{orgId}:
@@ -363,9 +363,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Organisation retrieved successfully
-        '404':
+        "404":
           description: Organisation not found
 
   /organisations/{orgId}/allUsers:
@@ -381,9 +381,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Users retrieved successfully
-        '404':
+        "404":
           description: No users found for this organisation
 
   /organisations/{orgId}/addUser:
@@ -409,9 +409,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: User successfully added to the organisation
-        '404':
+        "404":
           description: Organisation not found
 
   /organisations/{orgId}/assign-Admin:
@@ -436,9 +436,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: User successfully assigned as admin
-        '404':
+        "404":
           description: Organisation or user not found
 
   /organisations/{orgId}/removeAdmin:
@@ -463,9 +463,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: Admin role removed successfully
-        '404':
+        "404":
           description: Organisation or user not found
 
   /organisations/{orgId}/remove-user:
@@ -490,9 +490,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: User removed successfully
-        '404':
+        "404":
           description: Organisation or user not found
 
   /organisations/{orgId}/leave:
@@ -517,9 +517,9 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: User left organisation
-        '404':
+        "404":
           description: Organisation or user not found
 
 components:
@@ -553,4 +553,3 @@ components:
           type: string
         description:
           type: string
-

@@ -1,17 +1,41 @@
-const router = require('express').Router()
-const isAuthenticated = require('../../middlewares/IsAuthenticatedMiddleware')
+const router = require("express").Router();
+const isAuthenticated = require("../../middlewares/IsAuthenticatedMiddleware");
 
-const ProjectController = require('./project.controller')
+const ProjectController = require("./project.controller");
 
-module.exports = async ()=>{
-    const controller = await ProjectController();
-    router.post('/', [isAuthenticated.check], controller.createProject)
-router.put('/:id', [isAuthenticated.check], controller.updateProject)
-router.patch('/:id/archive', [isAuthenticated.check], controller.archiveProject)
-router.patch('/:id/unarchive', [isAuthenticated.check], controller.unArchiveProject)
-router.delete('/:id', [isAuthenticated.check], controller.deleteProject)
-router.get('/:id', [isAuthenticated.check], controller.getProjectById)
-router.get('/', [isAuthenticated.check], controller.getAllProjects)
+module.exports = async () => {
+  const controller = await ProjectController();
+  router.post(
+    "/:organisationId",
+    [isAuthenticated.check],
+    controller.createProject,
+  );
+  router.put(
+    "/:organisationId/:projectId",
+    [isAuthenticated.check],
+    controller.updateProject,
+  );
+  router.patch(
+    "/:organisationId/:projectId/archive",
+    [isAuthenticated.check],
+    controller.archiveProject,
+  );
+  router.patch(
+    "/:organisationId/:projectId/unarchive",
+    [isAuthenticated.check],
+    controller.unArchiveProject,
+  );
+  router.delete(
+    "/:organisationId/:projectId",
+    [isAuthenticated.check],
+    controller.deleteProject,
+  );
+  router.get(
+    "/:organisationId/:projectId",
+    [isAuthenticated.check],
+    controller.getProjectById,
+  );
+  router.get("/", [isAuthenticated.check], controller.getAllProjects);
 
-return router
-}
+  return router;
+};

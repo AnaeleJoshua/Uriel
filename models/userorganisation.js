@@ -1,18 +1,18 @@
-'use strict';
-const { Model } = require('sequelize');
+"use strict";
+const { Model } = require("sequelize");
 
 module.exports = (sequelize, DataTypes) => {
   class UserOrganisation extends Model {
     static associate(models) {
       // Define associations explicitly for clarity
       this.belongsTo(models.User, {
-        foreignKey: 'userId',
-        onDelete: 'CASCADE',
+        foreignKey: "userId",
+        onDelete: "CASCADE",
       });
 
       this.belongsTo(models.Organisation, {
-        foreignKey: 'orgId',
-        onDelete: 'CASCADE',
+        foreignKey: "orgId",
+        onDelete: "CASCADE",
       });
     }
   }
@@ -23,33 +23,33 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING,
         allowNull: false,
         references: {
-          model: 'user_account', // ✅ matches actual table name
-          key: 'userId',
+          model: "user_account", // ✅ matches actual table name
+          key: "userId",
         },
-        onDelete: 'CASCADE',
+        onDelete: "CASCADE",
       },
       orgId: {
         type: DataTypes.STRING,
         allowNull: false,
         references: {
-          model: 'organisation', // ✅ matches actual table name
-          key: 'orgId',
+          model: "organisation", // ✅ matches actual table name
+          key: "orgId",
         },
-        onDelete: 'CASCADE',
+        onDelete: "CASCADE",
       },
       role: {
-        type: DataTypes.ENUM('owner', 'org_admin', 'user', 'system_admin'),
-        defaultValue: 'user',
+        type: DataTypes.ENUM("owner", "org_admin", "user", "system_admin"),
+        defaultValue: "user",
         allowNull: false,
       },
     },
     {
       sequelize,
-      modelName: 'UserOrganisation',
-      tableName: 'user_organisation',
+      modelName: "UserOrganisation",
+      tableName: "user_organisation",
       freezeTableName: true,
       timestamps: true, // ✅ recommended for tracking changes
-    }
+    },
   );
 
   return UserOrganisation;

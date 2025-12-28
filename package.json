@@ -7,7 +7,10 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node app",
     "dev": "nodemon app",
-    "migrate": "sequelize db:migrate"
+    "migrate": "sequelize db:migrate",
+    "prettier": "prettier --check .",
+    "prettier:fix": "prettier --write .",
+    "format": "prettier --write ."
   },
   "keywords": [],
   "author": "",
@@ -38,9 +41,11 @@
     "swagger-ui-express": "^5.0.1",
     "util": "^0.12.5",
     "uuid": "^10.0.0",
+    "winston": "^3.19.0",
     "yamljs": "^0.3.0"
   },
   "devDependencies": {
+    "prettier": "^3.7.4",
     "swagger-jsdoc": "^6.2.8"
   }
 }

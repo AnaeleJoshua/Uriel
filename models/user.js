@@ -1,6 +1,6 @@
-'use strict';
-const { Model } = require('sequelize');
-const { createId } = require('@paralleldrive/cuid2');
+"use strict";
+const { Model } = require("sequelize");
+const { createId } = require("@paralleldrive/cuid2");
 
 module.exports = (sequelize, DataTypes) => {
   class User extends Model {
@@ -8,32 +8,32 @@ module.exports = (sequelize, DataTypes) => {
       // 🏢 User ↔ Organisation
       this.belongsToMany(models.Organisation, {
         through: models.UserOrganisation,
-        foreignKey: 'userId',
-        otherKey: 'orgId',
-        as: 'organisations',
-        onDelete: 'CASCADE',
+        foreignKey: "userId",
+        otherKey: "orgId",
+        as: "organisations",
+        onDelete: "CASCADE",
       });
 
       // 📋 User → Tasks they created
       this.hasMany(models.Task, {
-        foreignKey: 'createdBy',
-        as: 'createdTasks'
+        foreignKey: "createdBy",
+        as: "createdTasks",
       });
 
       // 👥 User ↔ Tasks assigned to them
       this.belongsToMany(models.Task, {
         through: models.TaskAssignment,
-        foreignKey: 'userId',
-        otherKey: 'taskId',
-        as: 'assignedTasks'
+        foreignKey: "userId",
+        otherKey: "taskId",
+        as: "assignedTasks",
       });
 
       // 🚀 User ↔ Projects they belong to
       this.belongsToMany(models.Project, {
         through: models.ProjectMember,
-        foreignKey: 'userId',
-        otherKey: 'projectId',
-        as: 'projects'
+        foreignKey: "userId",
+        otherKey: "projectId",
+        as: "projects",
       });
     }
   }
@@ -71,10 +71,10 @@ module.exports = (sequelize, DataTypes) => {
     },
     {
       sequelize,
-      modelName: 'User',
-      tableName: 'user_account',
+      modelName: "User",
+      tableName: "user_account",
       freezeTableName: true,
-    }
+    },
   );
 
   return User;

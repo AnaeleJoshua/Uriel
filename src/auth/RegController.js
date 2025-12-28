@@ -1,7 +1,11 @@
 const dbInitialization = require("../models/modelInit");
-const { generateAccessToken, generateRefreshToken, encryptPassword } = require('../utils/utility');
-const sendConfirmationEmail = require('../utils/emailConfirmation');
-const { createId } = require('@paralleldrive/cuid2');
+const {
+  generateAccessToken,
+  generateRefreshToken,
+  encryptPassword,
+} = require("../utils/utility");
+const sendConfirmationEmail = require("../utils/emailConfirmation");
+const { createId } = require("@paralleldrive/cuid2");
 
 const handleRegister = async (req, res) => {
   try {
@@ -17,7 +21,10 @@ const handleRegister = async (req, res) => {
 
     try {
       // Check if user exists
-      const existingUser = await User.findOne({ where: { email: payloadEmail }, transaction });
+      const existingUser = await User.findOne({
+        where: { email: payloadEmail },
+        transaction,
+      });
       if (existingUser) {
         await transaction.rollback();
         return res.status(400).json({
@@ -31,30 +38,39 @@ const handleRegister = async (req, res) => {
       const encryptedPassword = await encryptPassword(payload.password);
 
       // Create user
-      const userId = createId()
-      const newUser = await User.create({
-        ...payload,
-        password: encryptedPassword,
-        userId
-      }, { transaction });
-console.log(`userId:${newUser.userId}`)
+      const userId = createId();
+      const newUser = await User.create(
+        {
+          ...payload,
+          password: encryptedPassword,
+          userId,
+        },
+        { transaction },
+      );
+      console.log(`userId:${newUser.userId}`);
       // Create organisation
-      const orgId = createId()
-      console.log(`orgId:${orgId}`)
-      const newOrganisation = await Organisation.create({
-        orgId:orgId,
-        orgName: `${newUser.firstName}'s Organisation`,
-        description: `${newUser.firstName}'s organisation`,
-        createdBy: `${newUser.firstName} ${newUser.lastName}`,
-        ownerId: newUser.userId
-      }, { transaction });
-      console.log(newOrganisation)
+      const orgId = createId();
+      console.log(`orgId:${orgId}`);
+      const newOrganisation = await Organisation.create(
+        {
+          orgId: orgId,
+          orgName: `${newUser.firstName}'s Organisation`,
+          description: `${newUser.firstName}'s organisation`,
+          createdBy: `${newUser.firstName} ${newUser.lastName}`,
+          ownerId: newUser.userId,
+        },
+        { transaction },
+      );
+      console.log(newOrganisation);
       // Add user-organisation association with role
-      await UserOrganisation.create({
-        userId: newUser.userId,
-        orgId: newOrganisation.orgId,
-        role: "owner"
-      }, { transaction });
+      await UserOrganisation.create(
+        {
+          userId: newUser.userId,
+          orgId: newOrganisation.orgId,
+          role: "owner",
+        },
+        { transaction },
+      );
 
       // Generate tokens
       const accessToken = generateAccessToken(payloadEmail, newUser.userId);
@@ -64,7 +80,7 @@ console.log(`userId:${newUser.userId}`)
       await newUser.update({ refreshToken }, { transaction });
 
       // Email confirmation
-      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
       // const { sent, code, expiration } = await sendConfirmationEmail(newUser, baseUrl, transaction);
 
       // if (!sent) {
@@ -101,7 +117,7 @@ console.log(`userId:${newUser.userId}`)
             phone: newUser.phone,
             organisation_name: newOrganisation.name,
             organisation_id: newOrganisation.orgId,
-            email_status: 'Check your email for a confirmation mail',
+            email_status: "Check your email for a confirmation mail",
           },
         },
       });

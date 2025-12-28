@@ -8,21 +8,21 @@ const initializeSequelize = async () => {
     if (!sequelizeInstance) {
       if (process.env.NODE_ENV === "production") {
         // ✅ Production: use connection string
-        if(!process.env.DATABASE_URL){
-          console.log(process.env.DATABASE_URL)
-          throw new Error("Database url is not defined")
-        }else{
-          console.log(process.env.DATABASE_URL)
+        if (!process.env.DATABASE_URL) {
+          console.log(process.env.DATABASE_URL);
+          throw new Error("Database url is not defined");
+        } else {
+          console.log(process.env.DATABASE_URL);
           sequelizeInstance = new Sequelize(process.env.DATABASE_URL.trim(), {
-          dialect: "postgres",
-          dialectOptions: {
-            ssl: {
-              require: true,
-              rejectUnauthorized: false, // for Vercel/Neon/etc.
+            dialect: "postgres",
+            dialectOptions: {
+              ssl: {
+                require: true,
+                rejectUnauthorized: false, // for Vercel/Neon/etc.
+              },
             },
-          },
-          logging: false,
-        });
+            logging: false,
+          });
         }
       } else {
         // ✅ Development: use individual credentials
@@ -34,7 +34,7 @@ const initializeSequelize = async () => {
             host: process.env.DB_HOST || "127.0.0.1",
             dialect: "postgres",
             logging: false,
-          }
+          },
         );
       }
 
@@ -55,10 +55,6 @@ const getSequelizeInstance = async () => {
 
 module.exports = getSequelizeInstance;
 
-
-
-
-
 // const dbConn = async()=>{
 //     let sequelize
 // try{
@@ -75,7 +71,6 @@ module.exports = getSequelizeInstance;
 //         dialect: "postgres",
 //       });
 //   }
-   
 
 // await sequelize.authenticate()
 // console.log("cpnnected successfully")

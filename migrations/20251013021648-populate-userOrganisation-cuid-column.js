@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
@@ -13,7 +13,7 @@ module.exports = {
         FROM "user_account" u
         WHERE uo."userId" = u."userId";
         `,
-        { transaction }
+        { transaction },
       );
 
       // Map newOrganisationId from organisation table
@@ -24,21 +24,24 @@ module.exports = {
         FROM "organisation" o
         WHERE uo."orgId" = o."orgId";
         `,
-        { transaction }
+        { transaction },
       );
 
       await transaction.commit();
-      console.log('✅ userOrganisation mapping completed successfully.');
+      console.log("✅ userOrganisation mapping completed successfully.");
     } catch (error) {
       await transaction.rollback();
-      console.error('❌ Migration failed during userOrganisation mapping:', error);
+      console.error(
+        "❌ Migration failed during userOrganisation mapping:",
+        error,
+      );
       throw error;
     }
   },
 
   async down(queryInterface, Sequelize) {
     await queryInterface.sequelize.transaction(async (transaction) => {
-      const tableName = 'user_organisation';
+      const tableName = "user_organisation";
 
       // Check table structure before attempting to drop columns
       const table = await queryInterface.describeTable(tableName);
@@ -50,20 +53,24 @@ module.exports = {
           UPDATE "${tableName}"
           SET "newUserId" = NULL, "newOrganisationId" = NULL;
           `,
-          { transaction }
+          { transaction },
         );
       }
 
       // Drop columns only if they exist
       if (table.newUserId) {
-        await queryInterface.removeColumn(tableName, 'newUserId', { transaction });
+        await queryInterface.removeColumn(tableName, "newUserId", {
+          transaction,
+        });
       }
 
       if (table.newOrganisationId) {
-        await queryInterface.removeColumn(tableName, 'newOrganisationId', { transaction });
+        await queryInterface.removeColumn(tableName, "newOrganisationId", {
+          transaction,
+        });
       }
 
-      console.log('🗑️ Reverted userOrganisation new ID mappings.');
+      console.log("🗑️ Reverted userOrganisation new ID mappings.");
     });
   },
 };

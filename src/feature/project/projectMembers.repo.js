@@ -24,26 +24,22 @@ class ProjectMemberRepo {
   }
 
   async update(projectMemberId, data, options = {}) {
-    const [_, [projectMember]] = await this.ProjectMember.update(
-      data,
-      {
-        where: { id: projectMemberId },
-        returning: true, // Postgres
-        ...options,
-      }
-    );
+    const [_, [projectMember]] = await this.ProjectMember.update(data, {
+      where: { id: projectMemberId },
+      returning: true, // Postgres
+      ...options,
+    });
 
     return projectMember;
   }
 
-
-  async softDelete(projectMemberId,removedById, options = {}) {
+  async softDelete(projectMemberId, removedById, options = {}) {
     return this.ProjectMember.update(
       { isActive: false, removedAt: new Date(), removedBy: removedById },
       {
         where: { id: projectMemberId },
         ...options,
-      }
+      },
     );
   }
 }

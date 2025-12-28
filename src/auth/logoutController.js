@@ -1,5 +1,5 @@
 const dbInitialization = require("../models/modelInit");
-const jwt = require('jsonwebtoken');
+const jwt = require("jsonwebtoken");
 
 const logOut = async (req, res) => {
   try {
@@ -9,25 +9,24 @@ const logOut = async (req, res) => {
     const refreshToken = req.cookies?.["refresh-token"];
     const userId = req.user?.userId;
 
-     const token = req.user.accessToken;
-    if (!token) return res.status(400).json({ message: 'No token found' });
+    const token = req.user.accessToken;
+    if (!token) return res.status(400).json({ message: "No token found" });
 
     if (!refreshToken || !userId || !token) {
       return res.status(400).json({
-        status: 'failed',
-        message: 'Invalid request',
+        status: "failed",
+        message: "Invalid request",
       });
     }
-const redisClient = require('../../config/redisClient');
-const jwt = require('jsonwebtoken');
-
+    const redisClient = require("../../config/redisClient");
+    const jwt = require("jsonwebtoken");
 
     const decoded = jwt.decode(token);
     const exp = decoded?.exp;
 
-     if (exp) {
+    if (exp) {
       const ttl = exp - Math.floor(Date.now() / 1000); // time until expiry in seconds
-      await redisClient.setEx(`bl_${token}`, ttl, 'blacklisted');
+      await redisClient.setEx(`bl_${token}`, ttl, "blacklisted");
     }
 
     const user = await User.findByPk(userId);
@@ -43,15 +42,14 @@ const jwt = require('jsonwebtoken');
     });
 
     return res.status(200).json({
-      status: 'success',
-      message: 'Logout successful',
+      status: "success",
+      message: "Logout successful",
     });
-
   } catch (err) {
     console.error("Logout error:", err.message);
     res.status(500).json({
-      status: 'failed',
-      message: 'Logout failed',
+      status: "failed",
+      message: "Logout failed",
     });
   }
 };

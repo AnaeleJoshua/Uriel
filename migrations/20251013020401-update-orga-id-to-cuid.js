@@ -1,6 +1,6 @@
-'use strict';
+"use strict";
 
-const { createId } = require('@paralleldrive/cuid2');
+const { createId } = require("@paralleldrive/cuid2");
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
@@ -9,29 +9,29 @@ module.exports = {
     try {
       // 1️⃣ Add nullable temporary columns
       await queryInterface.addColumn(
-        'organisation',
-        'newId',
+        "organisation",
+        "newId",
         {
           type: Sequelize.STRING,
           allowNull: true,
         },
-        { transaction }
+        { transaction },
       );
 
       await queryInterface.addColumn(
-        'organisation',
-        'newOwnerId',
+        "organisation",
+        "newOwnerId",
         {
           type: Sequelize.STRING,
           allowNull: true,
         },
-        { transaction }
+        { transaction },
       );
 
       // 2️⃣ Fetch all existing organisations
       const [organisations] = await queryInterface.sequelize.query(
         `SELECT "orgId", "ownerId" FROM "organisation";`,
-        { transaction }
+        { transaction },
       );
 
       // 3️⃣ Generate cuid for each organisation and update owner mapping
@@ -52,15 +52,17 @@ module.exports = {
           {
             replacements: { cuid, ownerId: org.ownerId, orgId: org.orgId },
             transaction,
-          }
+          },
         );
       }
 
       await transaction.commit();
-      console.log('✅ organisation table newId and newOwnerId populated successfully.');
+      console.log(
+        "✅ organisation table newId and newOwnerId populated successfully.",
+      );
     } catch (error) {
       await transaction.rollback();
-      console.error('❌ Error during organisation migration:', error);
+      console.error("❌ Error during organisation migration:", error);
       throw error;
     }
   },
@@ -68,22 +70,26 @@ module.exports = {
   async down(queryInterface, Sequelize) {
     const transaction = await queryInterface.sequelize.transaction();
     try {
-      const tableInfo = await queryInterface.describeTable('organisation');
+      const tableInfo = await queryInterface.describeTable("organisation");
 
       if (tableInfo.newOwnerId) {
-        await queryInterface.removeColumn('organisation', 'newOwnerId', { transaction });
-        console.log('🗑️ Column newOwnerId removed safely.');
+        await queryInterface.removeColumn("organisation", "newOwnerId", {
+          transaction,
+        });
+        console.log("🗑️ Column newOwnerId removed safely.");
       }
 
       if (tableInfo.newId) {
-        await queryInterface.removeColumn('organisation', 'newId', { transaction });
-        console.log('🗑️ Column newId removed safely.');
+        await queryInterface.removeColumn("organisation", "newId", {
+          transaction,
+        });
+        console.log("🗑️ Column newId removed safely.");
       }
 
       await transaction.commit();
     } catch (err) {
       await transaction.rollback();
-      console.error('❌ Error during rollback of organisation migration:', err);
+      console.error("❌ Error during rollback of organisation migration:", err);
       throw err;
     }
   },

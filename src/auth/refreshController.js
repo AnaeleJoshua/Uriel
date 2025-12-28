@@ -1,5 +1,8 @@
 const dbInitialization = require("../models/modelInit");
-const { generateAccessToken, generateRefreshToken } = require("../utils/utility");
+const {
+  generateAccessToken,
+  generateRefreshToken,
+} = require("../utils/utility");
 const jwt = require("jsonwebtoken");
 const { promisify } = require("util");
 
@@ -9,7 +12,7 @@ const handleRefresh = async (req, res) => {
     const { User } = models;
 
     const tokenFromCookie = req.cookies?.["refresh-token"] || null;
-    console.log(tokenFromCookie)
+    console.log(tokenFromCookie);
     if (!tokenFromCookie) {
       return res.status(401).json({
         status: "Unauthorized",
@@ -19,7 +22,10 @@ const handleRefresh = async (req, res) => {
 
     let decoded;
     try {
-      decoded = await promisify(jwt.verify)(tokenFromCookie, process.env.REFRESH_TOKEN_SECRET);
+      decoded = await promisify(jwt.verify)(
+        tokenFromCookie,
+        process.env.REFRESH_TOKEN_SECRET,
+      );
     } catch (err) {
       return res.status(403).json({
         status: "Forbidden",
@@ -58,7 +64,6 @@ const handleRefresh = async (req, res) => {
         accessToken,
       },
     });
-
   } catch (error) {
     console.error("Error in handleRefresh:", error.message);
     return res.status(500).json({

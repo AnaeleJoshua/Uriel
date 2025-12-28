@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
@@ -7,34 +7,34 @@ module.exports = {
 
     try {
       await queryInterface.addColumn(
-        'ProjectMembers',
-        'isActive',
+        "ProjectMembers",
+        "isActive",
         {
           type: Sequelize.BOOLEAN,
           allowNull: false,
-          defaultValue: true
+          defaultValue: true,
         },
-        { transaction }
+        { transaction },
       );
 
       await queryInterface.addColumn(
-        'ProjectMembers',
-        'removedAt',
+        "ProjectMembers",
+        "removedAt",
         {
           type: Sequelize.DATE,
-          allowNull: true
+          allowNull: true,
         },
-        { transaction }
+        { transaction },
       );
 
       await queryInterface.addColumn(
-        'ProjectMembers',
-        'removedBy',
+        "ProjectMembers",
+        "removedBy",
         {
           type: Sequelize.STRING,
-          allowNull: true
+          allowNull: true,
         },
-        { transaction }
+        { transaction },
       );
 
       await transaction.commit();
@@ -48,16 +48,16 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
 
     try {
-      await queryInterface.removeColumn('ProjectMembers', 'removedBy', {
-        transaction
+      await queryInterface.removeColumn("ProjectMembers", "removedBy", {
+        transaction,
       });
 
-      await queryInterface.removeColumn('ProjectMembers', 'removedAt', {
-        transaction
+      await queryInterface.removeColumn("ProjectMembers", "removedAt", {
+        transaction,
       });
 
-      await queryInterface.removeColumn('ProjectMembers', 'isActive', {
-        transaction
+      await queryInterface.removeColumn("ProjectMembers", "isActive", {
+        transaction,
       });
 
       await transaction.commit();
@@ -65,5 +65,5 @@ module.exports = {
       await transaction.rollback();
       throw error;
     }
-  }
+  },
 };

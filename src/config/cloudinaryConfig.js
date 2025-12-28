@@ -1,5 +1,4 @@
-const {v2: cloudinary} = require('cloudinary')
-
+const { v2: cloudinary } = require("cloudinary");
 
 // Cloudinary Configuration
 cloudinary.config({
@@ -9,4 +8,4 @@ cloudinary.config({
   // secure:true
 });
 
-module.exports = cloudinary
+module.exports = cloudinary;

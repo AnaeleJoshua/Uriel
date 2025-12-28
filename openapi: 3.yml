@@ -38,9 +38,9 @@ paths:
                   type: string
                   example: "+123456789"
       responses:
-        '201':
+        "201":
           description: User registered successfully
-        '400':
+        "400":
           description: Invalid input
   /auth/login:
     post:
@@ -60,17 +60,17 @@ paths:
                   type: string
                   example: Password123
       responses:
-        '200':
+        "200":
           description: Login successful
-        '401':
+        "401":
           description: Invalid credentials
   /auth/refresh:
     post:
       summary: Refresh access token
       responses:
-        '200':
+        "200":
           description: Access token refreshed
-        '401':
+        "401":
           description: Unauthorized
   /organisations/{id}:
     get:
@@ -82,9 +82,9 @@ paths:
           schema:
             type: integer
       responses:
-        '200':
+        "200":
           description: Organisation retrieved successfully
-        '404':
+        "404":
           description: Organisation not found
     post:
       summary: Add a user to an organisation
@@ -106,17 +106,17 @@ paths:
                   type: integer
                   example: 1
       responses:
-        '200':
+        "200":
           description: User added to the organisation successfully
-        '404':
-          description: Organisation or user not found      
+        "404":
+          description: Organisation or user not found
   /organisations:
     get:
       summary: Get all organisations for a user
       responses:
-        '200':
+        "200":
           description: Organisations retrieved successfully
-        '404':
+        "404":
           description: No organisations found
     post:
       summary: Create a new organisation
@@ -135,11 +135,11 @@ paths:
                   type: string
                   example: A description of the organisation
       responses:
-        '201':
+        "201":
           description: Organisation created successfully
-        '400':
+        "400":
           description: Invalid input
-  
+
 components:
   schemas:
     User:

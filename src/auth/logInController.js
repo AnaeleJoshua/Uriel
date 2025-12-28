@@ -1,6 +1,9 @@
 const dbInitialization = require("../models/modelInit");
-const { generateAccessToken, generateRefreshToken } = require('../utils/utility');
-const bcrypt = require('bcryptjs');
+const {
+  generateAccessToken,
+  generateRefreshToken,
+} = require("../utils/utility");
+const bcrypt = require("bcryptjs");
 
 const handleLogIn = async (req, res) => {
   try {

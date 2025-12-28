@@ -8,14 +8,10 @@ const SchemaValidationMiddleware = require("../middlewares/SchemaValidationMiddl
 // // JSON Schema Imports for payload verification
 const registerPayload = require("../schemas/registerPayload");
 
-
-
 router.post(
-    "/",
-    [SchemaValidationMiddleware.verify(registerPayload)],register
-  );
-  
+  "/",
+  [SchemaValidationMiddleware.verify(registerPayload)],
+  register,
+);
 
-  
-
-module.exports = router
+module.exports = router;

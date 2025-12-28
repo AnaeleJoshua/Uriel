@@ -1,17 +1,27 @@
 const ProjectService = require("./project.service");
-
+const logger = require("../../config/logger");
 class ProjectController {
   constructor(service) {
     this.service = service;
   }
 
   createProject = async (req, res) => {
+    const organisationId = req.params.organisationId;
+    req.body.organisationId = organisationId;
     const userId = req.user.id; // Assuming user ID is available in the request
     req.body.ownerId = userId; // Set the ownerId to the current user's ID
     req.body.createdBy = userId; // Set the createdBy field to the current user's ID
     req.body.updatedBy = userId; // Set the updatedBy field to the current user's ID
-    const project = await this.service.createProject(req.body);
-    res.status(201).json(project);
+    try {
+      const project = await this.service.createProject(req.body);
+      logger.info(
+        `Project created with ID: ${project.id} by User ID: ${userId}`,
+      );
+      res.status(201).json(project);
+    } catch (err) {
+      logger.error("Error creating project:", err);
+      return res.status(500).json({ error: "Internal Server Error" });
+    }
   };
 
   updateProject = async (req, res) => {
@@ -50,8 +60,7 @@ class ProjectController {
   };
 }
 
-
-module.exports = async function createController(){
-    const service = await ProjectService();
-    return new ProjectController(service);  
-}
+module.exports = async function createController() {
+  const service = await ProjectService();
+  return new ProjectController(service);
+};

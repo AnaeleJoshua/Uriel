@@ -6,7 +6,7 @@ async function confirmEmail(req, res) {
   const { User } = models;
 
   const { token } = req.query;
- 
+
   const user = await User.findOne({ where: { confirmationCode: token } });
 
   if (!user) return res.status(400).send("Invalid token");
@@ -19,7 +19,9 @@ async function confirmEmail(req, res) {
   user.confirmationExpires = null;
   await user.save();
 
-  res.sendFile(path.join(__dirname, "../../public", "email-confirmation-success.html"));
+  res.sendFile(
+    path.join(__dirname, "../../public", "email-confirmation-success.html"),
+  );
 }
 
 module.exports = confirmEmail;
