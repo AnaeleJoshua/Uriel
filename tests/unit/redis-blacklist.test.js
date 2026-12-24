@@ -29,7 +29,7 @@ if (!require.cache[modelInitPath]) {
 
 // Import middleware & logoutController BEFORE calling initRedis(),
 // matching real application startup order.
-const isAuthenticated = require("../../src/shared/middlewares/IsAuthenticatedMiddleware");
+const isAuthenticated = require("../../src/shared/middleware/IsAuthenticatedMiddleware");
 const logoutController = require("../../src/auth/logoutController");
 const redisClient = require("../../src/config/redisClient");
 const { getRedis, initRedis, closeRedis } = require("../../src/config/redis");

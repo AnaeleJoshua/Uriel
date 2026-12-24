@@ -1,4 +1,4 @@
-const getSequelizeInstance = require("../config/db");
+const { authenticateDatabase } = require("../config/database");
 const db = require("../../models");
 
 let initPromise = null;
@@ -6,7 +6,7 @@ let initPromise = null;
 const initializeDB = async () => {
   if (!initPromise) {
     initPromise = (async () => {
-      await getSequelizeInstance();
+      await authenticateDatabase();
       return { sequelize: db.sequelize, models: db };
     })().catch((err) => {
       initPromise = null;

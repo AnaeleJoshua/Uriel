@@ -1,8 +1,8 @@
 const router = require("express").Router();
-const isAuthenticated = require("../shared/middlewares/IsAuthenticatedMiddleware");
-const SchemaValidationMiddleware = require("../shared/middlewares/SchemaValidationMiddleware");
+const isAuthenticated = require("../shared/middleware/IsAuthenticatedMiddleware");
+const SchemaValidationMiddleware = require("../shared/middleware/SchemaValidationMiddleware");
 const UserController = require("../controllers/usersController");
-const upload = require("../shared/middlewares/uploadMiddleWare");
+const upload = require("../shared/middleware/uploadMiddleWare");
 const updateUserPayload = require("../schemas/updateUserPayload");
 
 router.get("/:id", [isAuthenticated.check, UserController.getUserById]);

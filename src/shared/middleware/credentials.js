@@ -1,8 +1,8 @@
-const allowedOrigins = require("../../config/allowedOrigins");
+const config = require("../../config");
 
 const credentials = (req, res, next) => {
   const origin = req.headers.origin;
-  if (allowedOrigins.includes(origin)) {
+  if (config.cors.origin.includes(origin)) {
     res.header("Access-Control-Allow-Credentials", true);
   }
   next();

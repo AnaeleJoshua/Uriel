@@ -7,9 +7,9 @@ process.env.NODE_ENV = "test";
 process.env.ACCESS_TOKEN_SECRET = "test-access-secret-key-12345";
 process.env.REFRESH_TOKEN_SECRET = "test-refresh-secret-key-67890";
 
-const SchemaValidationMiddleware = require("../../src/shared/middlewares/SchemaValidationMiddleware");
-const errorHandler = require("../../src/shared/middlewares/errorHandler");
-const { hasValidImageSignature } = require("../../src/shared/middlewares/uploadMiddleWare");
+const SchemaValidationMiddleware = require("../../src/shared/middleware/SchemaValidationMiddleware");
+const errorHandler = require("../../src/shared/middleware/errorHandler");
+const { hasValidImageSignature } = require("../../src/shared/middleware/uploadMiddleWare");
 const {
   generateAccessToken,
   generateRefreshToken,
@@ -46,9 +46,8 @@ function createMockRes() {
 describe("SEC-01: Sensitive data is not logged", () => {
   it("does not log DATABASE_URL, authHeader, bearer token, or refresh cookie", () => {
     const filesToCheck = [
-      "src/config/db.js",
       "src/config/database.js",
-      "src/shared/middlewares/IsAuthenticatedMiddleware.js",
+      "src/shared/middleware/IsAuthenticatedMiddleware.js",
       "src/auth/refreshController.js",
       "src/utils/emailConfirmation.js",
       "src/auth/passwordConfirmation.js",

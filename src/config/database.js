@@ -3,6 +3,7 @@ const config = require("./index");
 const logger = require("./logger");
 
 let sequelizeInstance = null;
+let authenticated = false;
 
 function createSequelizeInstance() {
   if (config.nodeEnv === "production") {
@@ -46,8 +47,19 @@ function getSequelize() {
 
 async function authenticateDatabase() {
   const sequelize = getSequelize();
-  await sequelize.authenticate();
-  logger.info("Database connection established");
+  if (!authenticated) {
+    try {
+      await sequelize.authenticate();
+      authenticated = true;
+      logger.info("Database connection established");
+    } catch (err) {
+      logger.error(
+        { err: { name: err.name, message: err.message } },
+        "Unable to connect to the database",
+      );
+      throw err;
+    }
+  }
   return sequelize;
 }
 

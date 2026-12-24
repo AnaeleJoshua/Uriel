@@ -1,8 +1,8 @@
 const router = require("express").Router();
-const isAuthenticated = require("../shared/middlewares/IsAuthenticatedMiddleware");
+const isAuthenticated = require("../shared/middleware/IsAuthenticatedMiddleware");
 const OrganisationController = require("../controllers/organisationsController");
-const SchemaValidationMiddleware = require("../shared/middlewares/SchemaValidationMiddleware");
-const isAuthorized = require("../shared/middlewares/isAuthourized");
+const SchemaValidationMiddleware = require("../shared/middleware/SchemaValidationMiddleware");
+const isAuthorized = require("../shared/middleware/isAuthourized");
 const { ORG_ROLES, ORG_MANAGEMENT } = require("../shared/constants/roles");
 const organisationPayload = require("../schemas/organisation");
 

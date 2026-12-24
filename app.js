@@ -10,14 +10,14 @@ const cookieParser = require("cookie-parser");
 const swaggerUI = require("swagger-ui-express");
 const YAML = require("yamljs");
 
-const corsOptions = require("./src/config/corsOptions");
+const corsOptions = require("./src/config/cors");
 const config = require("./src/config");
 const appLogger = require("./src/config/logger");
-const getSequelizeInstance = require("./src/config/db");
+const { authenticateDatabase } = require("./src/config/database");
 const { initRedis } = require("./src/config/redis");
-const { logger: requestLogger } = require("./src/shared/middlewares/logEvents");
-const credentials = require("./src/shared/middlewares/credentials");
-const errorHandler = require("./src/shared/middlewares/errorHandler");
+const { logger: requestLogger } = require("./src/shared/middleware/logEvents");
+const credentials = require("./src/shared/middleware/credentials");
+const errorHandler = require("./src/shared/middleware/errorHandler");
 const router = require("./src/routes/routes");
 
 const swaggerJsDocs = YAML.load(path.join(__dirname, "api.yaml"));
@@ -94,7 +94,7 @@ async function startServer() {
       process.exit(1);
     }
 
-    await getSequelizeInstance();
+    await authenticateDatabase();
 
     // Optional Redis connection (non-fatal if Redis is unavailable in dev)
     initRedis().catch((err) => {
