@@ -1,5 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
+const { ORG_ROLES } = require("../src/shared/constants/roles");
 
 module.exports = (sequelize, DataTypes) => {
   class UserOrganisation extends Model {
@@ -38,8 +39,8 @@ module.exports = (sequelize, DataTypes) => {
         onDelete: "CASCADE",
       },
       role: {
-        type: DataTypes.ENUM("owner", "org_admin", "user", "system_admin"),
-        defaultValue: "user",
+        type: DataTypes.ENUM(ORG_ROLES.OWNER, ORG_ROLES.ADMIN, ORG_ROLES.USER),
+        defaultValue: ORG_ROLES.USER,
         allowNull: false,
       },
     },

@@ -18,6 +18,6 @@ module.exports = {
      * await queryInterface.dropTable('users');
      *
      */
-    await queryInterface.removeColumn("projects", "isArchived");
+    await queryInterface.removeColumn("Projects", "isArchived");
   },
 };

@@ -34,7 +34,7 @@ module.exports = (sequelize, DataTypes) => {
       name: { type: DataTypes.STRING, allowNull: false },
       description: DataTypes.TEXT,
       organisationId: { type: DataTypes.STRING, allowNull: false },
-      createBy: {
+      createdBy: {
         type: DataTypes.STRING,
         allowNull: false,
       },

@@ -1,7 +1,17 @@
 "use strict";
 
+/**
+ * NOTE: Duplicate of 20251016031008-projects.js.
+ * Kept idempotent so existing SequelizeMeta histories remain valid while fresh
+ * databases can run all migrations cleanly without failing on table creation.
+ */
 module.exports = {
   async up(queryInterface, Sequelize) {
+    const tables = await queryInterface.showAllTables();
+    if (tables.includes("Projects")) {
+      return;
+    }
+
     await queryInterface.createTable("Projects", {
       projectId: {
         type: Sequelize.STRING,
@@ -19,7 +29,7 @@ module.exports = {
         type: Sequelize.STRING,
         allowNull: false,
         references: {
-          model: "organisation", // ensure exact table name
+          model: "organisation",
           key: "orgId",
         },
         onUpdate: "CASCADE",
@@ -38,7 +48,7 @@ module.exports = {
     });
   },
 
-  async down(queryInterface) {
-    await queryInterface.dropTable("Projects");
+  async down() {
+    // No-op: table lifecycle is owned by 20251016031008-projects.js
   },
 };

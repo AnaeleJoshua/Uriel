@@ -1,10 +1,24 @@
-// modelInit.js
 const getSequelizeInstance = require("../config/db");
-const db = require("../../models"); // Sequelize CLI-generated models
+const db = require("../../models");
 
-const InitializeDB = async () => {
-  const sequelize = await getSequelizeInstance();
-  return { sequelize, models: db };
+let initPromise = null;
+
+const initializeDB = async () => {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await getSequelizeInstance();
+      return { sequelize: db.sequelize, models: db };
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 };
 
-module.exports = InitializeDB();
+// Keep default export as a Promise for backwards compatibility with `await dbInitialization`
+const dbInitialization = initializeDB();
+dbInitialization.initializeDB = initializeDB;
+dbInitialization.getModels = () => db;
+
+module.exports = dbInitialization;

@@ -6,9 +6,10 @@ module.exports = {
     const transaction = await queryInterface.sequelize.transaction();
     try {
       console.log("🔧 Starting ID replacement migration...");
-      await queryInterface.sequelize.query(`
-  ALTER TABLE "organisation" DROP CONSTRAINT IF EXISTS "organisation_ownerId_fkey";
-`);
+      await queryInterface.sequelize.query(
+        `ALTER TABLE "organisation" DROP CONSTRAINT IF EXISTS "organisation_ownerId_fkey";`,
+        { transaction },
+      );
 
       // 1️⃣ Drop existing foreign keys in userOrganisation
       await queryInterface.sequelize.query(
@@ -42,6 +43,7 @@ module.exports = {
 
       await queryInterface.sequelize.query(
         `
+        ALTER TABLE "user_organisation" DROP CONSTRAINT IF EXISTS "user_organisation_pkey";
         ALTER TABLE "user_organisation" DROP CONSTRAINT IF EXISTS "userOrganisation_pkey";
         ALTER TABLE "user_organisation" DROP COLUMN "userId";
         ALTER TABLE "user_organisation" DROP COLUMN "orgId";

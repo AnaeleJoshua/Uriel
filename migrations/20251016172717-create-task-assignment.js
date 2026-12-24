@@ -1,7 +1,18 @@
 "use strict";
 
+/**
+ * NOTE: Duplicate of 20251016031041-taskassignment.js (and previously contained
+ * broken FK target keys `tasId` and `user_account.projectId`).
+ * Kept idempotent with corrected FK keys so existing SequelizeMeta histories
+ * remain valid while fresh databases migrate cleanly.
+ */
 module.exports = {
   async up(queryInterface, Sequelize) {
+    const tables = await queryInterface.showAllTables();
+    if (tables.includes("TaskAssignments")) {
+      return;
+    }
+
     await queryInterface.createTable("TaskAssignments", {
       taskAssignmentId: {
         type: Sequelize.STRING,
@@ -11,14 +22,14 @@ module.exports = {
       taskId: {
         type: Sequelize.STRING,
         allowNull: false,
-        references: { model: "Tasks", key: "tasId" },
+        references: { model: "Tasks", key: "taskId" },
         onUpdate: "CASCADE",
         onDelete: "CASCADE",
       },
       userId: {
         type: Sequelize.STRING,
         allowNull: false,
-        references: { model: "user_account", key: "projectId" },
+        references: { model: "user_account", key: "userId" },
         onUpdate: "CASCADE",
         onDelete: "CASCADE",
       },
@@ -40,7 +51,7 @@ module.exports = {
     });
   },
 
-  async down(queryInterface) {
-    await queryInterface.dropTable("TaskAssignments");
+  async down() {
+    // No-op: table lifecycle is owned by 20251016031041-taskassignment.js
   },
 };

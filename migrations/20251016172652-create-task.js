@@ -1,7 +1,17 @@
 "use strict";
 
+/**
+ * NOTE: Duplicate of 20251016031019-task.js.
+ * Kept idempotent so existing SequelizeMeta histories remain valid while fresh
+ * databases can run all migrations cleanly without failing on table creation.
+ */
 module.exports = {
   async up(queryInterface, Sequelize) {
+    const tables = await queryInterface.showAllTables();
+    if (tables.includes("Tasks")) {
+      return;
+    }
+
     await queryInterface.createTable("Tasks", {
       taskId: {
         type: Sequelize.STRING,
@@ -42,8 +52,7 @@ module.exports = {
     });
   },
 
-  async down(queryInterface) {
-    // If you want to be extra safe: drop enum type in postgres after dropTable
-    await queryInterface.dropTable("Tasks");
+  async down() {
+    // No-op: table lifecycle is owned by 20251016031019-task.js
   },
 };
