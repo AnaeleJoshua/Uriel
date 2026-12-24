@@ -1,122 +1,144 @@
 const dbInitialization = require("../models/modelInit");
-const { generateAccessToken, generateRefreshToken, encryptPassword } = require('../../utils/utility');
-const sendConfirmationEmail = require('../../utils/emailConfirmation');
-const { createId } = require('@paralleldrive/cuid2');
+const {
+  generateAccessToken,
+  generateRefreshToken,
+  encryptPassword,
+  hashToken,
+} = require("../utils/utility");
+const sendConfirmationEmail = require("../utils/emailConfirmation");
+const { createId } = require("@paralleldrive/cuid2");
+const logger = require("../config/logger");
+const { ORG_ROLES } = require("../shared/constants/roles");
 
 const handleRegister = async (req, res) => {
   try {
-    // Load sequelize and models
     const { sequelize, models } = await dbInitialization;
     const { User, Organisation, UserOrganisation } = models;
 
     const payload = req.body;
-    const payloadEmail = payload.email.toLowerCase();
+    const payloadEmail = payload.email.trim().toLowerCase();
 
-    // Start transaction
     const transaction = await sequelize.transaction();
+    let newUser;
+    let newOrganisation;
+    let accessToken;
+    let refreshToken;
 
     try {
-      // Check if user exists
-      const existingUser = await User.findOne({ where: { email: payloadEmail }, transaction });
+      const existingUser = await User.findOne({
+        where: { email: payloadEmail },
+        transaction,
+      });
       if (existingUser) {
         await transaction.rollback();
-        return res.status(400).json({
-          status: "Bad request",
-          message: "User already exists",
-          statusCode: 400,
-        });
-      }
-
-      // Encrypt password
-      const encryptedPassword = await encryptPassword(payload.password);
-
-      // Create user
-      const userId = createId()
-      const newUser = await User.create({
-        ...payload,
-        password: encryptedPassword,
-        userId
-      }, { transaction });
-console.log(`userId:${newUser.userId}`)
-      // Create organisation
-      const orgId = createId()
-      console.log(`orgId:${orgId}`)
-      const newOrganisation = await Organisation.create({
-        orgId:orgId,
-        orgName: `${newUser.firstName}'s Organisation`,
-        description: `${newUser.firstName}'s organisation`,
-        createdBy: `${newUser.firstName} ${newUser.lastName}`,
-        ownerId: newUser.userId
-      }, { transaction });
-      console.log(newOrganisation)
-      // Add user-organisation association with role
-      await UserOrganisation.create({
-        userId: newUser.userId,
-        orgId: newOrganisation.orgId,
-        role: "owner"
-      }, { transaction });
-
-      // Generate tokens
-      const accessToken = generateAccessToken(payloadEmail, newUser.userId);
-      const refreshToken = generateRefreshToken(payloadEmail, newUser.userId);
-
-      // Save refresh token
-      await newUser.update({ refreshToken }, { transaction });
-
-      // Email confirmation
-      const baseUrl = `${req.protocol}://${req.get('host')}`;
-      const { sent, code, expiration } = await sendConfirmationEmail(newUser, baseUrl, transaction);
-
-      if (!sent) {
-        await transaction.rollback();
-        return res.status(500).json({
+        return res.status(409).json({
           status: "error",
-          message: "Failed to send confirmation email",
-          statusCode: 500,
+          message: "User already exists",
         });
       }
 
-      await newUser.update({ confirmationCode: code, confirmationExpires: expiration }, { transaction });
+      const encryptedPassword = await encryptPassword(payload.password);
+      const userId = createId();
+
+      newUser = await User.create(
+        {
+          userId,
+          email: payloadEmail,
+          password: encryptedPassword,
+          firstName: payload.firstName.trim(),
+          lastName: payload.lastName.trim(),
+          phone: payload.phone ? payload.phone.trim() : null,
+        },
+        { transaction },
+      );
+
+      const orgId = createId();
+      newOrganisation = await Organisation.create(
+        {
+          orgId,
+          orgName: `${newUser.firstName}'s Organisation`,
+          description: `${newUser.firstName}'s organisation`,
+          createdBy: `${newUser.firstName} ${newUser.lastName}`,
+          ownerId: newUser.userId,
+        },
+        { transaction },
+      );
+
+      await UserOrganisation.create(
+        {
+          userId: newUser.userId,
+          orgId: newOrganisation.orgId,
+          role: ORG_ROLES.OWNER,
+        },
+        { transaction },
+      );
+
+      accessToken = generateAccessToken(payloadEmail, newUser.userId);
+      refreshToken = generateRefreshToken(payloadEmail, newUser.userId);
+
+      // Store hashed refresh token in DB
+      await newUser.update(
+        { refreshToken: hashToken(refreshToken) },
+        { transaction },
+      );
 
       await transaction.commit();
-
-      // Set HTTP-only cookie
-      res.cookie("refresh-token", refreshToken, {
-        httpOnly: true,
-        sameSite: "None",
-        secure: true,
-        maxAge: 24 * 60 * 60 * 1000,
-      });
-
-      return res.status(201).json({
-        status: "success",
-        message: "Registration successful",
-        data: {
-          accessToken,
-          user: {
-            userId: newUser.userId,
-            firstName: newUser.firstName,
-            lastName: newUser.lastName,
-            email: newUser.email,
-            phone: newUser.phone,
-            organisation_name: newOrganisation.name,
-            organisation_id: newOrganisation.orgId,
-            email_status: 'Check your email for a confirmation mail',
-          },
-        },
-      });
     } catch (error) {
       await transaction.rollback();
       throw error;
     }
+
+    // Post-commit external side effect: do not hold DB transaction open for email
+    let emailStatus = "Confirmation email queued";
+    if (process.env.SENDGRID_API_KEY) {
+      const baseUrl =
+        process.env.APP_BASE_URL || `${req.protocol}://${req.get("host")}`;
+      sendConfirmationEmail(newUser, baseUrl).catch((emailErr) => {
+        logger.error(
+          {
+            userId: newUser.userId,
+            err: { name: emailErr.name, message: emailErr.message },
+          },
+          "Post-registration confirmation email failed",
+        );
+      });
+    } else {
+      emailStatus = "Email confirmation not configured in this environment";
+    }
+
+    const isProduction = process.env.NODE_ENV === "production";
+    res.cookie("refresh-token", refreshToken, {
+      httpOnly: true,
+      sameSite: isProduction ? "None" : "Lax",
+      secure: isProduction,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(201).json({
+      status: "success",
+      message: "Registration successful",
+      data: {
+        accessToken,
+        user: {
+          userId: newUser.userId,
+          firstName: newUser.firstName,
+          lastName: newUser.lastName,
+          email: newUser.email,
+          phone: newUser.phone,
+          organisation_name: newOrganisation.orgName,
+          organisation_id: newOrganisation.orgId,
+          email_status: emailStatus,
+        },
+      },
+    });
   } catch (error) {
-    console.error("Registration error:", error.message);
+    logger.error(
+      { err: { name: error.name, message: error.message } },
+      "Registration error",
+    );
     return res.status(500).json({
       status: "error",
       message: "An error occurred during registration",
-      statusCode: 500,
-      error: error.message,
-      stack: process.env.NODE_ENV === "production" ? undefined : error.stack,
     });
   }
 };

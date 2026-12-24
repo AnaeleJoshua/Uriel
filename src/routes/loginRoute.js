@@ -1,17 +1,8 @@
 const router = require("express").Router();
-
-// Controller Imports
 const login = require("../auth/logInController");
-
-// Middleware Imports
-const SchemaValidationMiddleware = require("../middlewares/SchemaValidationMiddleware");
-// // JSON Schema Imports for payload verification
+const SchemaValidationMiddleware = require("../shared/middlewares/SchemaValidationMiddleware");
 const loginPayload = require("../schemas/loginPayload");
 
+router.post("/", [SchemaValidationMiddleware.verify(loginPayload)], login);
 
-  // [SchemaValidationMiddleware.verify(loginPayload)]
-  router.post(
-    "/",[SchemaValidationMiddleware.verify(loginPayload)],login
-  );
-
-module.exports = router
+module.exports = router;

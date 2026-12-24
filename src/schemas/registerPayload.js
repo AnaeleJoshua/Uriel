@@ -1,28 +1,33 @@
 module.exports = {
-    type: 'object',
+  type: "object",
   properties: {
     email: {
-      type: 'string',
-      pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+      type: "string",
+      minLength: 5,
+      maxLength: 254,
+      pattern: "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
     },
     password: {
-      type: 'string'
+      type: "string",
+      minLength: 8,
+      maxLength: 128,
     },
     firstName: {
-      type: 'string'
+      type: "string",
+      minLength: 1,
+      maxLength: 100,
     },
     lastName: {
-      type: 'string'
+      type: "string",
+      minLength: 1,
+      maxLength: 100,
     },
     phone: {
-      type: 'string'
+      type: "string",
+      minLength: 5,
+      maxLength: 30,
     },
   },
-  required: [
-    'email',
-    'password',
-    'firstName',
-    'lastName'
-  ],
-  additionalProperties: false
+  required: ["email", "password", "firstName", "lastName"],
+  additionalProperties: false,
 };

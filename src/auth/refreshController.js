@@ -1,54 +1,74 @@
 const dbInitialization = require("../models/modelInit");
-const { generateAccessToken, generateRefreshToken } = require("../../utils/utility");
+const {
+  generateAccessToken,
+  generateRefreshToken,
+  hashToken,
+  safeTokenEquals,
+} = require("../utils/utility");
 const jwt = require("jsonwebtoken");
-const { promisify } = require("util");
+const logger = require("../config/logger");
 
 const handleRefresh = async (req, res) => {
   try {
-    const { models } = await dbInitialization;
-    const { User } = models;
-
     const tokenFromCookie = req.cookies?.["refresh-token"] || null;
-    console.log(tokenFromCookie)
     if (!tokenFromCookie) {
       return res.status(401).json({
-        status: "Unauthorized",
-        message: "No refresh token provided",
+        status: "error",
+        message: "Refresh token required",
       });
     }
 
     let decoded;
     try {
-      decoded = await promisify(jwt.verify)(tokenFromCookie, process.env.REFRESH_TOKEN_SECRET);
+      decoded = jwt.verify(tokenFromCookie, process.env.REFRESH_TOKEN_SECRET, {
+        algorithms: ["HS256"],
+      });
     } catch (err) {
-      return res.status(403).json({
-        status: "Forbidden",
+      logger.warn({ reason: err.name }, "Refresh token verification failed");
+      return res.status(401).json({
+        status: "error",
         message: "Invalid or expired refresh token",
       });
     }
 
-    const user = await User.findOne({ where: { userId: decoded.userId } });
-
-    if (!user || user.refreshToken !== tokenFromCookie) {
-      return res.status(403).json({
-        status: "Forbidden",
-        message: "User not found or refresh token mismatch",
+    if (decoded.type && decoded.type !== "refresh") {
+      return res.status(401).json({
+        status: "error",
+        message: "Invalid or expired refresh token",
       });
     }
 
-    // 🌀 ROTATE: generate new refresh token and update DB
-    const newRefreshToken = generateRefreshToken(user.email, user.userId);
-    await user.update({ refreshToken: newRefreshToken });
+    const { models } = await dbInitialization;
+    const { User } = models;
+    const user = await User.findOne({ where: { userId: decoded.userId } });
 
-    // Set new refresh token in cookie
+    const incomingHash = hashToken(tokenFromCookie);
+    if (!user || !safeTokenEquals(user.refreshToken, incomingHash)) {
+      // Possible token reuse: revoke stored session if user exists
+      if (user && user.refreshToken) {
+        logger.warn(
+          { userId: user.userId },
+          "Refresh token mismatch detected; revoking stored refresh token",
+        );
+        await user.update({ refreshToken: null });
+      }
+      return res.status(401).json({
+        status: "error",
+        message: "Invalid or expired refresh token",
+      });
+    }
+
+    const newRefreshToken = generateRefreshToken(user.email, user.userId);
+    await user.update({ refreshToken: hashToken(newRefreshToken) });
+
+    const isProduction = process.env.NODE_ENV === "production";
     res.cookie("refresh-token", newRefreshToken, {
       httpOnly: true,
-      sameSite: "None",
-      secure: true,
-      maxAge: 24 * 60 * 60 * 1000, // 1 day
+      sameSite: isProduction ? "None" : "Lax",
+      secure: isProduction,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    // Generate new access token
     const accessToken = generateAccessToken(user.email, user.userId);
 
     return res.status(200).json({
@@ -58,13 +78,14 @@ const handleRefresh = async (req, res) => {
         accessToken,
       },
     });
-
   } catch (error) {
-    console.error("Error in handleRefresh:", error.message);
+    logger.error(
+      { err: { name: error.name, message: error.message } },
+      "Error in handleRefresh",
+    );
     return res.status(500).json({
-      status: "Internal Server Error",
+      status: "error",
       message: "An unexpected error occurred",
-      error: process.env.NODE_ENV === "production" ? undefined : error.stack,
     });
   }
 };

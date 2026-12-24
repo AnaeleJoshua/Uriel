@@ -1,16 +1,17 @@
 module.exports = {
-    type: 'object',
-    properties: {
-      orgName: {
-        type: 'string'
-      },
-      description: {
-        type: 'string'
-      }
+  type: "object",
+  properties: {
+    orgName: {
+      type: "string",
+      minLength: 1,
+      maxLength: 120,
     },
-    required: [
-      'orgName','description'
-      
-    ],
-    additionalProperties: false
-}
+    description: {
+      type: "string",
+      minLength: 1,
+      maxLength: 500,
+    },
+  },
+  required: ["orgName", "description"],
+  additionalProperties: false,
+};

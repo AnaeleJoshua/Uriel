@@ -1,36 +1,36 @@
 const dbInitialization = require("../models/modelInit");
-// Removed getSequelizeInstance import
-
+const logger = require("../config/logger");
+const { ORG_ROLES } = require("../shared/constants/roles");
 
 module.exports = {
-  // Get organization by ID
+  // Get organization by ID (membership enforced via route middleware)
   getOrganisationById: async (req, res) => {
-    const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const transaction = await sequelize.transaction();
+    const { models } = await dbInitialization;
+    const { Organisation } = models;
+
     try {
       const { orgId } = req.params;
-
-      const organisation = await Organisation.findOne(
-        { where: { orgId: orgId }, transaction } // transaction should be in options object here
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        attributes: ["orgId", "orgName", "description", "ownerId", "createdBy", "createdAt", "updatedAt"],
+      });
 
       if (!organisation) {
-        await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "Organization not found",
         });
       }
 
-      await transaction.commit();
       return res.status(200).json({
         status: "success",
         data: organisation.toJSON(),
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error fetching organization:", error.message);
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId: req.params?.orgId },
+        "Error fetching organization",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to retrieve the organization",
@@ -38,28 +38,18 @@ module.exports = {
     }
   },
 
-  // Get all organizations associated with a user
+  // Get all organizations associated with the authenticated user
   getAllOrganisation: async (req, res) => {
     const userId = req.user.userId;
-    const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const { User } = models; // Destructure User from models
-    const transaction = await sequelize.transaction();
+    const { models } = await dbInitialization;
+    const { Organisation, User } = models;
 
     try {
-      const userOrganisations = await Organisation.findAll(
-        { include: [{ model: User, where: { userId } }], transaction }
-      );
+      const userOrganisations = await Organisation.findAll({
+        attributes: ["orgId", "orgName", "description", "createdBy"],
+        include: [{ model: User, where: { userId }, attributes: [] }],
+      });
 
-      if (!userOrganisations.length) {
-        await transaction.rollback();
-        return res.status(404).json({
-          status: "Not Found",
-          message: "No organizations found for the user",
-        });
-      }
-
-      await transaction.commit();
       return res.status(200).json({
         status: "success",
         data: userOrganisations.map((org) => ({
@@ -70,8 +60,10 @@ module.exports = {
         })),
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error fetching organizations:", error.message);
+      logger.error(
+        { err: { name: error.name, message: error.message }, userId },
+        "Error fetching organizations",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to retrieve organizations",
@@ -82,12 +74,10 @@ module.exports = {
   // Create a new organization
   newOrganisation: async (req, res) => {
     const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const { UserOrganisation } = models; // Destructure UserOrganisation from models
-    const { User } = models; // Destructure User from models
-    const transaction = await sequelize.transaction();
-    const payload = req.body;
+    const { Organisation, UserOrganisation, User } = models;
+    const { orgName, description } = req.body;
     const userId = req.user.userId;
+    const transaction = await sequelize.transaction();
 
     try {
       const user = await User.findOne({ where: { userId }, transaction });
@@ -95,19 +85,24 @@ module.exports = {
       if (!user) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "User not found",
         });
       }
 
       const newOrg = await Organisation.create(
-        { ...payload, createdBy: `${user.firstName} ${user.lastName}`,ownerId:userId },
-        { transaction }
+        {
+          orgName,
+          description,
+          createdBy: `${user.firstName} ${user.lastName}`,
+          ownerId: userId,
+        },
+        { transaction },
       );
 
       await UserOrganisation.create(
-        { userId, orgId: newOrg.orgId },
-        { transaction }
+        { userId, orgId: newOrg.orgId, role: ORG_ROLES.OWNER },
+        { transaction },
       );
 
       await transaction.commit();
@@ -116,14 +111,17 @@ module.exports = {
         message: "Organization created successfully",
         data: {
           orgId: newOrg.orgId,
-          name: newOrg.name,
+          orgName: newOrg.orgName,
           description: newOrg.description,
           createdBy: newOrg.createdBy,
         },
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error creating organization:", error.message);
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, userId },
+        "Error creating organization",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to create the organization",
@@ -135,42 +133,75 @@ module.exports = {
   addUserToOrganisation: async (req, res) => {
     const { orgId } = req.params;
     const { userId } = req.body;
-    const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const { UserOrganisation } = models; // Destructure UserOrganisation from models
-    const { User } = models; // Destructure User from models
-    // Start a transaction
+
     if (!userId) {
       return res.status(400).json({
-        status: "Bad Request",
+        status: "error",
         message: "User ID is required",
       });
     }
+
+    const { models, sequelize } = await dbInitialization;
+    const { Organisation, UserOrganisation, User } = models;
     const transaction = await sequelize.transaction();
 
     try {
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
 
       if (!organisation) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "Organization not found",
         });
       }
 
-      await UserOrganisation.create({ userId, orgId }, { transaction });
+      const targetUser = await User.findOne({
+        where: { userId },
+        attributes: ["userId"],
+        transaction,
+      });
+
+      if (!targetUser) {
+        await transaction.rollback();
+        return res.status(404).json({
+          status: "error",
+          message: "User not found",
+        });
+      }
+
+      const existingMembership = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
+
+      if (existingMembership) {
+        await transaction.rollback();
+        return res.status(409).json({
+          status: "error",
+          message: "User is already a member of this organization",
+        });
+      }
+
+      await UserOrganisation.create(
+        { userId, orgId, role: ORG_ROLES.USER },
+        { transaction },
+      );
       await transaction.commit();
 
-      return res.status(200).json({
+      return res.status(201).json({
         status: "success",
         message: "User successfully added to the organization",
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error adding user to organization:", error.message);
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId },
+        "Error adding user to organization",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to add the user to the organization",
@@ -178,65 +209,68 @@ module.exports = {
     }
   },
 
-  // remove a user from an organization
+  // Admin/owner removes another user from an organization
   removeUserFromOrganisation: async (req, res) => {
     const { orgId } = req.params;
     const { userId } = req.body;
-    const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const { UserOrganisation } = models; // Destructure UserOrganisation from models
-    // Start a transaction
+
     if (!userId) {
       return res.status(400).json({
-        status: "Bad Request",
+        status: "error",
         message: "User ID is required",
       });
     }
+
+    const { models, sequelize } = await dbInitialization;
+    const { Organisation, UserOrganisation } = models;
     const transaction = await sequelize.transaction();
 
     try {
-      const user = await UserOrganisation.findOne(
-        { where: { userId, orgId }, transaction }
-      );
-      if (!user) {
+      const membership = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
+      if (!membership) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "User not found in the organization",
         });
       }
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
       if (!organisation) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "Organization not found",
         });
       }
-      // Check if the user is the owner
-      if (user.userId === organisation.ownerId) {
+
+      if (membership.userId === organisation.ownerId || membership.role === ORG_ROLES.OWNER) {
         await transaction.rollback();
         return res.status(400).json({
-          status: "Bad Request",
+          status: "error",
           message: "Owner cannot be removed from the organization",
         });
       }
 
-      // Remove the user from the organization
-      await UserOrganisation.destroy(
-        { where: { userId, orgId }, transaction }
-      );
-
+      await UserOrganisation.destroy({ where: { userId, orgId }, transaction });
       await transaction.commit();
+
       return res.status(200).json({
         status: "success",
         message: "User removed successfully",
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error removing user from organization:", error.message);
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId },
+        "Error removing user from organization",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to remove the user from the organization",
@@ -244,23 +278,102 @@ module.exports = {
     }
   },
 
-  // get all users in an organisation
+  // Self-service leave: always derives the leaving member from req.user.userId
+  leaveOrganisation: async (req, res) => {
+    const { orgId } = req.params;
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        status: "error",
+        message: "Authentication required",
+      });
+    }
+
+    const { models, sequelize } = await dbInitialization;
+    const { Organisation, UserOrganisation } = models;
+    const transaction = await sequelize.transaction();
+
+    try {
+      const membership = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
+      if (!membership) {
+        await transaction.rollback();
+        return res.status(404).json({
+          status: "error",
+          message: "You are not a member of this organization",
+        });
+      }
+
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
+      if (!organisation) {
+        await transaction.rollback();
+        return res.status(404).json({
+          status: "error",
+          message: "Organization not found",
+        });
+      }
+
+      if (membership.userId === organisation.ownerId || membership.role === ORG_ROLES.OWNER) {
+        await transaction.rollback();
+        return res.status(400).json({
+          status: "error",
+          message: "Organization owner cannot leave without transferring ownership",
+        });
+      }
+
+      await UserOrganisation.destroy({ where: { userId, orgId }, transaction });
+      await transaction.commit();
+
+      return res.status(200).json({
+        status: "success",
+        message: "Successfully left the organization",
+      });
+    } catch (error) {
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId, userId },
+        "Error leaving organization",
+      );
+      return res.status(500).json({
+        status: "error",
+        message: "Failed to leave the organization",
+      });
+    }
+  },
+
+  // Get all users in an organisation
   getAllOrganisationUsers: async (req, res) => {
     const { orgId } = req.params;
     const { models, sequelize } = await dbInitialization;
-    const { User } = models; // Destructure User from models
-    // Start a transaction
-    const { Organisation } = models; // Destructure Organisation from models
-
+    const { User, Organisation } = models;
+    const transaction = await sequelize.transaction();
 
     try {
-      const organisationUsers = await User.findAll(
-        { include: [{ model: Organisation, where: { orgId } }] },{transaction: sequelize.transaction() }
-      );
+      const organisationUsers = await User.findAll({
+        attributes: ["userId", "firstName", "lastName", "email"],
+        include: [
+          {
+            model: Organisation,
+            as: "organisations",
+            where: { orgId },
+            attributes: [],
+          },
+        ],
+        transaction,
+      });
+
+      await transaction.commit();
+
       if (!organisationUsers.length) {
         return res.status(404).json({
-          status: "Not Found",
-          message: "No user found for this organisation",
+          status: "error",
+          message: "No users found for this organisation",
         });
       }
 
@@ -269,10 +382,15 @@ module.exports = {
         data: organisationUsers.map((user) => ({
           userId: user.userId,
           name: `${user.firstName} ${user.lastName}`,
+          email: user.email,
         })),
       });
     } catch (error) {
-      console.error("Error fetching users for organization:", error.message);
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId },
+        "Error fetching users for organization",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to retrieve users for the organization",
@@ -280,63 +398,81 @@ module.exports = {
     }
   },
 
-  // add an admin to organisation
+  // Promote a member to admin in an organisation
   assignAdmin: async (req, res) => {
-    const userId = req.body.userId;
+    const { userId } = req.body;
     const { orgId } = req.params;
-    const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const { UserOrganisation } = models; // Destructure UserOrganisation from models
 
+    if (!userId) {
+      return res.status(400).json({
+        status: "error",
+        message: "User ID is required",
+      });
+    }
+
+    const { models, sequelize } = await dbInitialization;
+    const { Organisation, UserOrganisation } = models;
     const transaction = await sequelize.transaction();
 
     try {
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
 
       if (!organisation) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "Organization not found",
         });
       }
 
-      const userOrganisation = await UserOrganisation.findOne(
-        { where: { userId, orgId }, transaction }
-      );
+      const userOrganisation = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
 
       if (!userOrganisation) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "User not found in the organization",
         });
       }
-      // Check if the user is already an admin
-      if (userOrganisation.role === 'admin') {
+
+      if (userOrganisation.role === ORG_ROLES.OWNER) {
         await transaction.rollback();
         return res.status(400).json({
-          status: "Bad Request",
+          status: "error",
+          message: "Owner role cannot be changed to admin",
+        });
+      }
+
+      if (userOrganisation.role === ORG_ROLES.ADMIN) {
+        await transaction.rollback();
+        return res.status(400).json({
+          status: "error",
           message: "User is already an admin of the organization",
         });
       }
-      // Update the user's role to admin
+
       await UserOrganisation.update(
-        { role: 'admin' },
-        { where: { userId, orgId }, transaction }
+        { role: ORG_ROLES.ADMIN },
+        { where: { userId, orgId }, transaction },
       );
 
       await transaction.commit();
-
       return res.status(200).json({
         status: "success",
         message: "User successfully assigned as admin to the organization",
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error assigning admin to organization:", error.message);
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId },
+        "Error assigning admin to organization",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to assign the user as admin to the organization",
@@ -344,63 +480,73 @@ module.exports = {
     }
   },
 
-  // change admin to regular user in organisation
+  // Demote an admin to regular user in an organisation
   removeAdmin: async (req, res) => {
-    const userId = req.body.userId;
+    const { userId } = req.body;
     const { orgId } = req.params;
+
+    if (!userId) {
+      return res.status(400).json({
+        status: "error",
+        message: "User ID is required",
+      });
+    }
+
     const { models, sequelize } = await dbInitialization;
-    const { Organisation } = models; // Destructure Organisation from models
-    const { UserOrganisation } = models; // Destructure UserOrganisation from models
-    // Start a transaction
+    const { Organisation, UserOrganisation } = models;
     const transaction = await sequelize.transaction();
 
     try {
-      const organisation = await Organisation.findOne(
-        { where: { orgId }, transaction }
-      );
+      const organisation = await Organisation.findOne({
+        where: { orgId },
+        transaction,
+      });
 
       if (!organisation) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "Organization not found",
         });
       }
 
-      const userOrganisation = await UserOrganisation.findOne(
-        { where: { userId, orgId }, transaction }
-      );
+      const userOrganisation = await UserOrganisation.findOne({
+        where: { userId, orgId },
+        transaction,
+      });
 
       if (!userOrganisation) {
         await transaction.rollback();
         return res.status(404).json({
-          status: "Not Found",
+          status: "error",
           message: "User not found in the organization",
         });
       }
-      // Check if the user is not an admin
-      if (userOrganisation.role !== 'admin') {
+
+      if (userOrganisation.role !== ORG_ROLES.ADMIN) {
         await transaction.rollback();
         return res.status(400).json({
-          status: "Bad Request",
+          status: "error",
           message: "User is not an admin of the organization",
         });
       }
-      // Update the user's role to user
+
       await UserOrganisation.update(
-        { role: 'user' },
-        { where: { userId, orgId }, transaction }
+        { role: ORG_ROLES.USER },
+        { where: { userId, orgId }, transaction },
       );
 
       await transaction.commit();
-
       return res.status(200).json({
         status: "success",
         message: "Admin role removed successfully",
       });
     } catch (error) {
-      if (transaction) await transaction.rollback();
-      console.error("Error removing admin role:", error.message);
+      await transaction.rollback();
+      logger.error(
+        { err: { name: error.name, message: error.message }, orgId },
+        "Error removing admin role",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to remove admin role from user",

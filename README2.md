@@ -1,4 +1,4 @@
-# Uriel | Organization Management API  
+# Uriel | Organization Management API
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/license/mit)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat&logo=node.js&logoColor=white)
@@ -8,7 +8,7 @@
 ![Multer](https://img.shields.io/badge/Uploads-Multer-orange?style=flat)
 
 > **Uriel is a secure user and organisation management REST API** designed for managing users and organisations. It manages authentication, authorization, user management, organisation management, avatars, and organization-related operations.  
-> Built with **Express.js**, it demonstrates best practices in backend engineering: authentication, validation, middleware usage, and clean project structure.  
+> Built with **Express.js**, it demonstrates best practices in backend engineering: authentication, validation, middleware usage, and clean project structure.
 
 ---
 
@@ -87,23 +87,24 @@ Modern organizations need a secure, scalable way to manage users, teams, and org
 
 ## 🎯 Project Purpose & Goals
 
-Uriel is built to:  
-- Provide a **solid authentication system** (JWT login, refresh, logout).  
-- Enable **user profile management** (CRUD operations, avatar uploads).  
-- Support **secure password recovery** with email workflows.  
-- Demonstrate **scalable, modular Express.js architecture**.  
+Uriel is built to:
+
+- Provide a **solid authentication system** (JWT login, refresh, logout).
+- Enable **user profile management** (CRUD operations, avatar uploads).
+- Support **secure password recovery** with email workflows.
+- Demonstrate **scalable, modular Express.js architecture**.
 
 ---
 
 ## 🛠️ Technical Skills Demonstrated
 
-- **Authentication & Authorization** – JWT-based secure login system  
-- **Schema Validation** – Robust request payload validation with middleware  
-- **Middleware Development** – Custom middlewares for security, validation & uploads  
-- **File Uploads** – Avatar handling with Multer  
-- **REST API Design** – Clean and modular route structuring  
+- **Authentication & Authorization** – JWT-based secure login system
+- **Schema Validation** – Robust request payload validation with middleware
+- **Middleware Development** – Custom middlewares for security, validation & uploads
+- **File Uploads** – Avatar handling with Multer
+- **REST API Design** – Clean and modular route structuring
 - **Security Best Practices** – Token protection, password recovery, email confirmation, used token blacklisting
-- **Scalable Architecture** – Easy to extend for organizational resource management  
+- **Scalable Architecture** – Easy to extend for organizational resource management
 - **Caching** - Redis caching for used token blacklisting
 
 ---
@@ -113,7 +114,7 @@ Uriel is built to:
 - [x] Organisation and user management
 - [x] Secure authentication and authorization
 - [x] Avatar uploads and profile management
-- [ ] **Project management (projects, tasks, comments) — *coming soon!***
+- [ ] **Project management (projects, tasks, comments) — _coming soon!_**
 
 ---
 
@@ -127,54 +128,57 @@ The schema above shows the current structure for users and organisations, as wel
 
 ## 📊 Features
 
-- 🔐 **Authentication**: Login, logout, token refresh  
-- 🧾 **User Registration**: Schema-validated onboarding  
-- 📧 **Email Confirmation**: Verify user emails before full access  
-- 🔑 **Password Recovery**: Reset forgotten passwords securely  
-- 👤 **User Management**: View & update user profiles  
-- 🖼️ **Avatar Uploads**: Upload and serve profile pictures  
-- 🏢 **Organisation Management**: Create, update, and manage organisations and memberships  
-- 📁 **Project Management**: *(Coming soon!)* The schema and architecture are ready for future project, task, and comment management.
+- 🔐 **Authentication**: Login, logout, token refresh
+- 🧾 **User Registration**: Schema-validated onboarding
+- 📧 **Email Confirmation**: Verify user emails before full access
+- 🔑 **Password Recovery**: Reset forgotten passwords securely
+- 👤 **User Management**: View & update user profiles
+- 🖼️ **Avatar Uploads**: Upload and serve profile pictures
+- 🏢 **Organisation Management**: Create, update, and manage organisations and memberships
+- 📁 **Project Management**: _(Coming soon!)_ The schema and architecture are ready for future project, task, and comment management.
 
 ---
 
 ## 🏗️ API Endpoints
 
 ### 🔐 Authentication (`/auth`)
-| Method | Endpoint                   | Description |
-|--------|----------------------------|-------------|
-| `POST` | `/auth/login`              | Login with email & password |
+
+| Method | Endpoint                   | Description                     |
+| ------ | -------------------------- | ------------------------------- |
+| `POST` | `/auth/login`              | Login with email & password     |
 | `POST` | `/auth/register`           | Register a new user (validated) |
-| `GET`  | `/auth/confirmation-email` | Confirm user email |
-| `GET`  | `/auth/refresh`            | Refresh expired JWT tokens |
-| `POST` | `/auth/password_recovery`  | Request password reset |
-| `POST` | `/auth/logout`             | Log out user session |
+| `GET`  | `/auth/confirmation-email` | Confirm user email              |
+| `GET`  | `/auth/refresh`            | Refresh expired JWT tokens      |
+| `POST` | `/auth/password_recovery`  | Request password reset          |
+| `POST` | `/auth/logout`             | Log out user session            |
 
 ---
 
 ### 👤 Users (`/users`)
-| Method | Endpoint                  | Description |
-|--------|---------------------------|-------------|
-| `GET`  | `/users/:id`              | Get user by ID (protected) |
-| `PUT`  | `/users/update/:id`       | Update user profile (protected) |
-| `POST` | `/users/:id/upload`       | Upload avatar (protected) |
-| `GET`  | `/users/:id/avatar`       | Fetch user avatar (protected) |
+
+| Method | Endpoint                     | Description                       |
+| ------ | ---------------------------- | --------------------------------- |
+| `GET`  | `/users/:id`                 | Get user by ID (protected)        |
+| `PUT`  | `/users/update/:id`          | Update user profile (protected)   |
+| `POST` | `/users/:id/upload`          | Upload avatar (protected)         |
+| `GET`  | `/users/:id/avatar`          | Fetch user avatar (protected)     |
 | `POST` | `/users/:id/forget-password` | Simulate password recovery (demo) |
 
 ---
 
 ### 🏢 Organisation (`/organisation`)
-| Method | Endpoint                  | Description |
-|--------|---------------------------|-------------|
-| `GET`  | `/organisations`          | Get all organisations for a user |
-| `POST` | `/organisations`          | Create a new organisation |
-| `GET`  | `/organisations/{orgId}`  | Get organisation by ID |
-| `GET`  | `/organisations/{orgId}/allUsers` | Get all users in an organisation |
-| `POST` | `/organisations/{orgId}/addUser` | Add a user to an organisation |
-| `PATCH`| `/organisations/{orgId}/assign-Admin` | Assign admin role to a user |
-| `PATCH`| `/organisations/{orgId}/removeAdmin` | Remove admin role from a user |
-| `DELETE`| `/organisations/{orgId}/remove-user` | Remove a user from organisation |
-| `POST` | `/organisations/{orgId}/leave` | Leave organisation |
+
+| Method   | Endpoint                              | Description                      |
+| -------- | ------------------------------------- | -------------------------------- |
+| `GET`    | `/organisations`                      | Get all organisations for a user |
+| `POST`   | `/organisations`                      | Create a new organisation        |
+| `GET`    | `/organisations/{orgId}`              | Get organisation by ID           |
+| `GET`    | `/organisations/{orgId}/allUsers`     | Get all users in an organisation |
+| `POST`   | `/organisations/{orgId}/addUser`      | Add a user to an organisation    |
+| `PATCH`  | `/organisations/{orgId}/assign-Admin` | Assign admin role to a user      |
+| `PATCH`  | `/organisations/{orgId}/removeAdmin`  | Remove admin role from a user    |
+| `DELETE` | `/organisations/{orgId}/remove-user`  | Remove a user from organisation  |
+| `POST`   | `/organisations/{orgId}/leave`        | Leave organisation               |
 
 ---
 
@@ -197,18 +201,19 @@ flowchart TD
 
 ---
 
-- **`IsAuthenticatedMiddleware`** → Protects sensitive routes  
-- **`SchemaValidationMiddleware`** → Ensures request payloads match schemas  
-- **`uploadMiddleware`** → Handles file uploads with Multer  
+- **`IsAuthenticatedMiddleware`** → Protects sensitive routes
+- **`SchemaValidationMiddleware`** → Ensures request payloads match schemas
+- **`uploadMiddleware`** → Handles file uploads with Multer
 
 ---
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js v18+  
-- npm or yarn  
-- PostgreSQL  
+
+- Node.js v18+
+- npm or yarn
+- PostgreSQL
 
 ### Installation
 
