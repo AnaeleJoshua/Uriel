@@ -1,11 +1,14 @@
-const redis = require("redis");
+const { getRedis, initRedis, closeRedis } = require("./redis");
 
-const redisClient = redis.createClient({
-  url: process.env.REDIS_URL || "redis://localhost:6379",
-});
+const redisClient = getRedis();
 
-redisClient.on("error", (err) => console.error("Redis error:", err));
+redisClient.connectIfNeeded = async () => {
+  if (!redisClient.isOpen) {
+    await initRedis();
+  }
+  return redisClient;
+};
 
-redisClient.connect();
+redisClient.closeRedis = closeRedis;
 
 module.exports = redisClient;

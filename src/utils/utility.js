@@ -3,42 +3,51 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 
 const generateToken = (payload, secret, expiresIn) => {
-  return jwt.sign(payload, secret, { expiresIn });
+  return jwt.sign(payload, secret, { algorithm: "HS256", expiresIn });
 };
-// Generates an Access Token using username and userId for the user's authentication
+
 const generateAccessToken = (email, userId) => {
-  const payload = { email, userId };
+  const payload = { email, userId, type: "access" };
   const secret = process.env.ACCESS_TOKEN_SECRET;
-  const expiration = Number(process.env.JWT_ACCESS_EXPIRATION) || 120; // in seconds
-  console.log("Token will expire in:", process.env.JWT_ACCESS_EXPIRATION);
+  const rawExp = process.env.JWT_ACCESS_EXPIRATION;
+  const expiration = rawExp
+    ? /^\d+$/.test(rawExp)
+      ? Number(rawExp)
+      : rawExp
+    : "15m";
 
   return generateToken(payload, secret, expiration);
 };
-// Generates an refresh Token using username and userId for the user's authentication
+
 const generateRefreshToken = (email, userId) => {
-  const payload = { email, userId };
+  const payload = { email, userId, type: "refresh" };
   const secret = process.env.REFRESH_TOKEN_SECRET;
-  const expiration = process.env.JWT_REFRESH_EXPIRATION || "2d";
+  const expiration =
+    process.env.REFRESH_TOKEN_EXPIRATION ||
+    process.env.JWT_REFRESH_EXPIRATION ||
+    "7d";
+
   return generateToken(payload, secret, expiration);
 };
 
-//generate random token
 const generateRandomToken = () => {
-  return crypto.randomBytes(20).toString("hex");
+  return crypto.randomBytes(32).toString("hex");
 };
 
-// Encrypts the password using SHA256 Algorithm, for enhanced security of the password
-const encryptPassword = (password) => {
-  // We will hash the password using SHA256 Algorithm before storing in the DB
-  // // Creating SHA-256 hash object
-  // const hash = crypto.createHash("sha256");
-  // // Update the hash object with the string to be encrypted
-  // hash.update(password);
-  // // Get the encrypted value in hexadecimal format
-  // return hash.digest("hex");
+const hashToken = (token) => {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+};
 
-  const hashedPass = bcrypt.hash(password, 10);
-  return hashedPass;
+const safeTokenEquals = (stored, candidate) => {
+  if (!stored || !candidate) return false;
+  const a = Buffer.from(String(stored));
+  const b = Buffer.from(String(candidate));
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+};
+
+const encryptPassword = (password) => {
+  return bcrypt.hash(password, 10);
 };
 
 module.exports = {
@@ -46,4 +55,6 @@ module.exports = {
   generateAccessToken,
   generateRefreshToken,
   generateRandomToken,
+  hashToken,
+  safeTokenEquals,
 };

@@ -1,49 +1,50 @@
-// const nodemailer = require('nodemailer');
 const sgMail = require("@sendgrid/mail");
-sgMail.setApiKey(process.env.SENDGRID_API_KEY);
-const path = require("path");
-// const fs = require('fs');
+const logger = require("../config/logger");
 
-//set up mail transport
-require("dotenv").config();
-const baseUrl = process.env.APP_BASE_URL || "localhost:3000"; // Default to localhost if BASE_URL is not set
-console.log("baseUrl:", baseUrl);
-const filePath = path.join(__dirname, "../src/images/uriel_bg.png");
-console.log("image filePath:", filePath);
-// Read the file and convert it to base64
-// const fileContent = fs.readFileSync(filePath).toString('base64');
-const imageUrl = `${baseUrl}/images/uriel_bg.png`;
+let configuredKey = null;
+
+function ensureConfigured() {
+  const apiKey = process.env.SENDGRID_API_KEY;
+  if (!apiKey) {
+    return false;
+  }
+  if (configuredKey !== apiKey) {
+    sgMail.setApiKey(apiKey);
+    configuredKey = apiKey;
+  }
+  return true;
+}
+
 const sendEmail = async (to, subject, htmlContent) => {
+  if (!ensureConfigured()) {
+    logger.warn("Email delivery skipped: SENDGRID_API_KEY is not configured");
+    return false;
+  }
+
+  const baseUrl = process.env.APP_BASE_URL || "http://localhost:4000";
+  const imageUrl = `${baseUrl}/images/uriel_bg.png`;
+  const from = process.env.EMAIL_FROM || "noreply@uriel.app";
+
   const mailOptions = {
-    from: '"Josh from Uriel 👨🏽‍💻" <anaelejoshua@gmail.com>',
+    from,
     to,
     subject,
     html: `
-        
-            <div style="text-align: center;">
-                   <img src="${imageUrl}" alt="Banner" style="width: 100%; max-width: 600px;" />
-            </div>
-            <div>${htmlContent}</div>
-        `,
-    // attachments: [
-    //     {
-    //         content: fileContent,
-    //         filename: 'uriel_bg.png',
-    //         type: 'image/png',
-    //         disposition: 'inline',
-    //         content_id: 'bannerImage'
-    //     }
-    // ]
+      <div style="text-align: center;">
+        <img src="${imageUrl}" alt="Banner" style="width: 100%; max-width: 600px;" />
+      </div>
+      <div>${htmlContent}</div>
+    `,
   };
 
   try {
     const [response] = await sgMail.send(mailOptions);
-    console.log("✅ Email sent. Status code:", response.statusCode);
-    return response.statusCode === 202; // Only return true if SendGrid accepted the request
+    logger.info({ statusCode: response.statusCode }, "Email dispatched");
+    return response.statusCode === 202;
   } catch (error) {
-    console.error(
-      "❌ Failed to send email:",
-      error.response?.body || error.message,
+    logger.error(
+      { err: { name: error.name, message: error.message, code: error.code } },
+      "Failed to send email",
     );
     return false;
   }
