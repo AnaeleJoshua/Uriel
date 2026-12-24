@@ -2,55 +2,55 @@ const dbInitialization = require("../models/modelInit");
 const {
   generateAccessToken,
   generateRefreshToken,
+  hashToken,
 } = require("../utils/utility");
 const bcrypt = require("bcryptjs");
+const logger = require("../config/logger");
 
 const handleLogIn = async (req, res) => {
   try {
-    // destructure models and sequelize properly from dbInitialization
-    const { models, sequelize } = await dbInitialization;
+    const { models } = await dbInitialization;
     const { User } = models;
 
-    let { email, password } = req.body;
-    email = email ? email.toLowerCase() : null;
+    const email = req.body.email ? req.body.email.trim().toLowerCase() : null;
+    const password = req.body.password;
+
     if (!email || !password) {
       return res.status(400).json({
-        status: "Bad request",
+        status: "error",
         message: "Email and password are required",
-        statusCode: 400,
       });
     }
 
     const user = await User.findOne({ where: { email } });
+    // Avoid account enumeration: return identical 401 response for missing user or bad password
     if (!user) {
-      return res.status(404).json({
-        status: "Not found",
-        message: "User not found",
-        statusCode: 404,
+      return res.status(401).json({
+        status: "error",
+        message: "Invalid credentials",
       });
     }
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       return res.status(401).json({
-        status: "Unauthorized",
+        status: "error",
         message: "Invalid credentials",
-        statusCode: 401,
       });
     }
 
     const accessToken = generateAccessToken(user.email, user.userId);
     const refreshToken = generateRefreshToken(user.email, user.userId);
-    user.refreshToken = refreshToken;
+
+    user.refreshToken = hashToken(refreshToken);
     await user.save();
 
     const isProduction = process.env.NODE_ENV === "production";
-
     res.cookie("refresh-token", refreshToken, {
       httpOnly: true,
-      sameSite: "None",
+      sameSite: isProduction ? "None" : "Lax",
       secure: isProduction,
-      maxAge: 24 * 60 * 60 * 1000,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
     return res.status(200).json({
@@ -68,13 +68,13 @@ const handleLogIn = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Login error:", error.message);
+    logger.error(
+      { err: { name: error.name, message: error.message } },
+      "Login error",
+    );
     return res.status(500).json({
       status: "error",
       message: "An error occurred during login",
-      statusCode: 500,
-      error: error.message,
-      stack: process.env.NODE_ENV === "production" ? undefined : error.stack,
     });
   }
 };

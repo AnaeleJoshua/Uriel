@@ -10,7 +10,7 @@ class UserRepo {
 
   async findById(userId, options = {}) {
     return this.User.findOne({
-      where: { id: userId },
+      where: { userId },
       ...options,
     });
   }
@@ -24,7 +24,7 @@ class UserRepo {
 
   async update(userId, data, options = {}) {
     const [_, [user]] = await this.User.update(data, {
-      where: { id: userId },
+      where: { userId },
       returning: true, // Postgres
       ...options,
     });
@@ -34,7 +34,7 @@ class UserRepo {
 
   async delete(userId, options = {}) {
     return this.User.destroy({
-      where: { id: userId },
+      where: { userId },
       ...options,
     });
   }

@@ -1,44 +1,49 @@
 const dbInitialization = require("../models/modelInit");
 const jwt = require("jsonwebtoken");
+const redisClient = require("../config/redisClient");
+const { hashToken, safeTokenEquals } = require("../utils/utility");
+const logger = require("../config/logger");
 
 const logOut = async (req, res) => {
   try {
-    const { models } = await dbInitialization;
-    const { User } = models;
-
     const refreshToken = req.cookies?.["refresh-token"];
     const userId = req.user?.userId;
+    const token = req.user?.accessToken;
 
-    const token = req.user.accessToken;
-    if (!token) return res.status(400).json({ message: "No token found" });
-
-    if (!refreshToken || !userId || !token) {
-      return res.status(400).json({
-        status: "failed",
-        message: "Invalid request",
+    if (!userId || !token) {
+      return res.status(401).json({
+        status: "error",
+        message: "Authentication required",
       });
     }
-    const redisClient = require("../../config/redisClient");
-    const jwt = require("jsonwebtoken");
 
+    // Blacklist current access token in Redis until it expires
     const decoded = jwt.decode(token);
     const exp = decoded?.exp;
-
-    if (exp) {
-      const ttl = exp - Math.floor(Date.now() / 1000); // time until expiry in seconds
-      await redisClient.setEx(`bl_${token}`, ttl, "blacklisted");
+    if (exp && redisClient?.isOpen) {
+      const ttl = exp - Math.floor(Date.now() / 1000);
+      if (ttl > 0) {
+        await redisClient.setEx(`bl_${token}`, ttl, "blacklisted");
+      }
     }
 
+    const { models } = await dbInitialization;
+    const { User } = models;
     const user = await User.findByPk(userId);
-    if (user && user.refreshToken === refreshToken) {
-      user.refreshToken = "";
+    if (
+      user &&
+      (!refreshToken ||
+        safeTokenEquals(user.refreshToken, hashToken(refreshToken)))
+    ) {
+      user.refreshToken = null;
       await user.save();
     }
 
+    const isProduction = process.env.NODE_ENV === "production";
     res.clearCookie("refresh-token", {
       httpOnly: true,
-      sameSite: "None",
-      secure: true,
+      sameSite: isProduction ? "None" : "Lax",
+      secure: isProduction,
     });
 
     return res.status(200).json({
@@ -46,9 +51,12 @@ const logOut = async (req, res) => {
       message: "Logout successful",
     });
   } catch (err) {
-    console.error("Logout error:", err.message);
-    res.status(500).json({
-      status: "failed",
+    logger.error(
+      { err: { name: err.name, message: err.message }, userId: req.user?.userId },
+      "Logout error",
+    );
+    return res.status(500).json({
+      status: "error",
       message: "Logout failed",
     });
   }

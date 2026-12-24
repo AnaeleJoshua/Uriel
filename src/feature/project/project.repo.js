@@ -11,7 +11,7 @@ class ProjectRepo {
 
   async findById(projectId, options = {}) {
     return this.Project.findOne({
-      where: { id: projectId },
+      where: { projectId },
       ...options,
     });
   }
@@ -25,7 +25,7 @@ class ProjectRepo {
 
   async update(projectId, data, options = {}) {
     const [_, [project]] = await this.Project.update(data, {
-      where: { id: projectId },
+      where: { projectId },
       returning: true, // Postgres
       ...options,
     });
@@ -43,13 +43,13 @@ class ProjectRepo {
 
   async delete(projectId, options = {}) {
     return this.Project.destroy({
-      where: { id: projectId },
+      where: { projectId },
       ...options,
     });
   }
   async restoreProject(projectId, options = {}) {
     return this.Project.restore({
-      where: { id: projectId },
+      where: { projectId },
       ...options,
     });
   }

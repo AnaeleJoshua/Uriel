@@ -1,9 +1,37 @@
 const dbInitialization = require("../models/modelInit");
 const cloudinary = require("../config/cloudinaryConfig");
+const logger = require("../config/logger");
+
+function ensureSelf(req, res) {
+  const authenticatedUserId = String(req.user?.userId ?? "");
+  const targetUserId = String(req.params?.id ?? "");
+
+  if (!authenticatedUserId) {
+    res.status(401).json({
+      status: "error",
+      message: "Authentication required",
+    });
+    return false;
+  }
+
+  if (authenticatedUserId !== targetUserId) {
+    res.status(403).json({
+      status: "error",
+      message: "You are not allowed to access another user's profile",
+    });
+    return false;
+  }
+
+  return true;
+}
+
+const ALLOWED_UPDATE_FIELDS = ["firstName", "lastName", "phone"];
 
 module.exports = {
-  // Get user by ID
+  // Get authenticated user's profile by ID (ownership enforced)
   getUserById: async (req, res) => {
+    if (!ensureSelf(req, res)) return;
+
     const { sequelize, models } = await dbInitialization;
     const { User, Organisation } = models;
     const { id } = req.params;
@@ -13,19 +41,20 @@ module.exports = {
     try {
       const user = await User.findOne({
         where: { userId: id },
+        attributes: ["userId", "firstName", "lastName", "email", "phone", "displayImage", "isVerified"],
         transaction,
       });
 
       if (!user) {
         await transaction.rollback();
-        return res.status(401).json({
-          status: "Bad request",
-          message: "Invalid user",
+        return res.status(404).json({
+          status: "error",
+          message: "User not found",
         });
       }
 
       const organisations = await Organisation.findAll({
-        attributes: ["orgName"],
+        attributes: ["orgId", "orgName", "description"],
         include: {
           model: User,
           where: { userId: id },
@@ -34,28 +63,26 @@ module.exports = {
         transaction,
       });
 
-      if (organisations.length === 0) {
-        await transaction.rollback();
-        return res.status(401).json({
-          status: "Bad request",
-          message: "User does not belong to any organisation",
-        });
-      }
-
       await transaction.commit();
       return res.status(200).json({
         status: "success",
         user: {
+          userId: user.userId,
           firstName: user.firstName,
           lastName: user.lastName,
           email: user.email,
           phone: user.phone,
+          displayImage: user.displayImage,
+          isVerified: user.isVerified,
           organisations,
         },
       });
     } catch (error) {
       await transaction.rollback();
-      console.error(error);
+      logger.error(
+        { err: { name: error.name, message: error.message }, userId: req.user?.userId },
+        "Error fetching user profile",
+      );
       return res.status(500).json({
         status: "error",
         message: "An error occurred while fetching user",
@@ -63,27 +90,42 @@ module.exports = {
     }
   },
 
-  // Update user info
+  // Update authenticated user's permitted profile fields only
   updateUser: async (req, res) => {
+    if (!ensureSelf(req, res)) return;
+
     const { models, sequelize } = await dbInitialization;
     const { User } = models;
-
     const { id } = req.params;
-    const { firstName, lastName, phone } = req.body;
+
+    const updates = {};
+    for (const field of ALLOWED_UPDATE_FIELDS) {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        status: "error",
+        message: "No permitted profile fields provided for update",
+      });
+    }
 
     const transaction = await sequelize.transaction();
 
     try {
-      const [updatedRows] = await User.update(
-        { firstName, lastName, phone },
-        {
-          where: { userId: id },
-          transaction,
-        },
-      );
+      const [updatedRows] = await User.update(updates, {
+        where: { userId: id },
+        transaction,
+      });
 
       if (!updatedRows) {
-        throw new Error("No changes applied");
+        await transaction.rollback();
+        return res.status(404).json({
+          status: "error",
+          message: "User not found",
+        });
       }
 
       await transaction.commit();
@@ -92,44 +134,35 @@ module.exports = {
         message: "Record updated",
       });
     } catch (err) {
-      console.error(err);
       await transaction.rollback();
-      return res.status(400).json({
-        status: "Bad Request",
+      logger.error(
+        { err: { name: err.name, message: err.message }, userId: req.user?.userId },
+        "Error updating user profile",
+      );
+      return res.status(500).json({
+        status: "error",
         message: "Failed to update record",
       });
     }
   },
 
-  // Upload avatar
+  // Upload avatar for authenticated user only
   uploadAvatar: async (req, res) => {
-    const { sequelize, models } = await dbInitialization;
-    const { User } = models;
-    let { id } = req.params;
-    id = id.toString();
+    if (!ensureSelf(req, res)) return;
 
-    const { file, user } = req; // user added from authentication middleware
-    const userId = user.userId.toString();
-    console.log(
-      `user_id from token: ${typeof user.userId}, param id: ${typeof id}`,
-    );
-    // ✅ Ensure file was uploaded
+    const { file } = req;
+    const id = String(req.user.userId);
+
     if (!file) {
       return res.status(400).json({
-        status: "Bad Request",
-        message: "No file uploaded.",
+        status: "error",
+        message: "No file uploaded",
       });
     }
 
-    // ✅ Security: Ensure users can only upload their own avatar
-    if (userId !== id) {
-      return res.status(403).json({
-        status: "Forbidden",
-        message: "You are not allowed to modify another user’s profile.",
-      });
-    }
-
-    const fileUrl = file.path; // Cloudinary returns hosted URL
+    const { sequelize, models } = await dbInitialization;
+    const { User } = models;
+    const fileUrl = file.path;
     const transaction = await sequelize.transaction();
 
     try {
@@ -139,56 +172,65 @@ module.exports = {
       });
 
       if (!existingUser) {
-        throw new Error("User not found.");
+        await transaction.rollback();
+        if (file.filename) {
+          await cloudinary.uploader.destroy(file.filename).catch(() => {});
+        }
+        return res.status(404).json({
+          status: "error",
+          message: "User not found",
+        });
       }
 
-      // ✅ Delete old avatar from Cloudinary (if exists)
-      if (existingUser.displayImage) {
-        const publicId = existingUser.displayImage
-          .split("/")
-          .slice(-1)[0]
-          .split(".")[0];
-        await cloudinary.uploader
-          .destroy(`user_${id}/avatars/${publicId}`)
-          .catch(() => {});
-      }
+      const previousImage = existingUser.displayImage;
 
-      // ✅ Update new avatar URL
       existingUser.displayImage = fileUrl;
       await existingUser.save({ transaction });
       await transaction.commit();
 
-      return res.status(200).json({
-        status: "success",
-        message: "Avatar uploaded successfully.",
-        avatarUrl: fileUrl,
-      });
-    } catch (err) {
-      console.error("Upload error:", err);
-
-      // Rollback transaction
-      await transaction.rollback();
-
-      // ✅ Delete uploaded file from Cloudinary if DB update failed
-      if (file && file.filename) {
-        try {
-          await cloudinary.uploader.destroy(file.filename);
-        } catch (cleanupErr) {
-          console.error("Failed to clean up Cloudinary upload:", cleanupErr);
+      // Clean up old avatar after DB commit so a failed commit never loses the previous image
+      if (previousImage) {
+        const publicId = previousImage.split("/").slice(-1)[0].split(".")[0];
+        if (publicId) {
+          await cloudinary.uploader
+            .destroy(`user_${id}/avatars/${publicId}`)
+            .catch(() => {});
         }
       }
 
-      return res.status(400).json({
-        status: "Bad Request",
-        message: "File upload failed.",
-        error: err.message,
+      return res.status(200).json({
+        status: "success",
+        message: "Avatar uploaded successfully",
+        avatarUrl: fileUrl,
+      });
+    } catch (err) {
+      await transaction.rollback();
+      logger.error(
+        { err: { name: err.name, message: err.message }, userId: id },
+        "Avatar upload failed",
+      );
+
+      if (file.filename) {
+        await cloudinary.uploader.destroy(file.filename).catch((cleanupErr) => {
+          logger.error(
+            { err: { name: cleanupErr.name, message: cleanupErr.message }, userId: id },
+            "Failed to clean up Cloudinary upload",
+          );
+        });
+      }
+
+      return res.status(500).json({
+        status: "error",
+        message: "File upload failed",
       });
     }
   },
 
-  // Get avatar
+  // Get avatar URL for authenticated user only
   getAvatar: async (req, res) => {
-    const { sequelize, models } = await dbInitialization;
+    if (!ensureSelf(req, res)) return;
+
+    const { models } = await dbInitialization;
     const { User } = models;
     const { id } = req.params;
 
@@ -199,9 +241,10 @@ module.exports = {
       });
 
       if (!user || !user.displayImage) {
-        return res
-          .status(400)
-          .json({ status: "Bad Request", message: "Avatar not found" });
+        return res.status(404).json({
+          status: "error",
+          message: "Avatar not found",
+        });
       }
 
       return res.status(200).json({
@@ -211,7 +254,10 @@ module.exports = {
         },
       });
     } catch (err) {
-      console.error("An error occurred: ", err);
+      logger.error(
+        { err: { name: err.name, message: err.message }, userId: req.user?.userId },
+        "Failed to fetch avatar",
+      );
       return res.status(500).json({
         status: "error",
         message: "Failed to fetch avatar",
@@ -219,7 +265,6 @@ module.exports = {
     }
   },
 
-  // Confirm email (placeholder)
   confirmEmail: async (req, res) => {
     return res.status(200).json({
       status: "success",

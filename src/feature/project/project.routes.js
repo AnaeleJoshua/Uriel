@@ -1,6 +1,5 @@
 const router = require("express").Router();
-const isAuthenticated = require("../../middlewares/IsAuthenticatedMiddleware");
-
+const isAuthenticated = require("../../shared/middlewares/IsAuthenticatedMiddleware");
 const ProjectController = require("./project.controller");
 
 module.exports = async () => {

@@ -1,14 +1,18 @@
 const sendEmail = require("../utils/sendEmail");
 const dbInitialization = require("../models/modelInit");
-const { generateRandomToken, encryptPassword } = require("../utils/utility");
+const {
+  generateRandomToken,
+  encryptPassword,
+  hashToken,
+} = require("../utils/utility");
 const ejs = require("ejs");
 const path = require("path");
 const { Op } = require("sequelize");
+const logger = require("../config/logger");
 
-// Render EJS template
 const templatePath = path.join(
   __dirname,
-  "../../email_templates",
+  "../email_templates",
   "password.ejs",
 );
 
@@ -16,7 +20,10 @@ const renderTemplate = (data) => {
   return new Promise((resolve, reject) => {
     ejs.renderFile(templatePath, data, (err, html) => {
       if (err) {
-        console.error("Error rendering EJS template:", err);
+        logger.error(
+          { err: { name: err.name, message: err.message } },
+          "Error rendering password reset template",
+        );
         reject(err);
       } else {
         resolve(html);
@@ -25,75 +32,127 @@ const renderTemplate = (data) => {
   });
 };
 
+const GENERIC_RESET_RESPONSE =
+  "If an account with that email exists, a password reset link has been sent.";
+
 async function sendPasswordResetMail(req, res) {
-  const {
-    models: { User },
-  } = await dbInitialization;
-
-  const email = req.body.email;
-  console.log("Change password email:", email);
-
-  const user = await User.findOne({ where: { email } });
-  if (!user) return res.status(400).send("Invalid email");
-
-  const token = generateRandomToken();
-  const expirationDate = new Date();
-  expirationDate.setHours(expirationDate.getHours() + 24);
-
-  user.confirmationCode = token;
-  user.confirmationExpires = expirationDate;
-  await user.save();
-
-  const hostUrl = `${req.protocol}://${req.get("host")}`;
-  const confirmation_url = `${hostUrl}/new_password_form.html?token=${token}`;
-
-  const data = {
-    name: user.firstName,
-    confirmationUrl: confirmation_url,
-    siteUrl: "uriel.com",
-    logoUrl: "https://imgur.com/a/jyl8HRg",
-    User_name: user.firstName,
-    User_email: user.email,
-    companyName: "Uriel",
-    expiryHours: 24,
-  };
-
   try {
+    const rawEmail = req.body?.email;
+    if (!rawEmail || typeof rawEmail !== "string") {
+      return res.status(400).json({
+        status: "error",
+        message: "Valid email is required",
+      });
+    }
+
+    const email = rawEmail.trim().toLowerCase();
+    const {
+      models: { User },
+    } = await dbInitialization;
+
+    const user = await User.findOne({ where: { email } });
+    // Prevent account enumeration: return identical 200 response when email is not found
+    if (!user) {
+      return res.status(200).json({
+        status: "success",
+        message: GENERIC_RESET_RESPONSE,
+      });
+    }
+
+    const rawToken = generateRandomToken();
+    const expirationDate = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+    user.resetPasswordCode = hashToken(rawToken);
+    user.resetPasswordExpires = expirationDate;
+    await user.save();
+
+    const hostUrl =
+      process.env.APP_BASE_URL || `${req.protocol}://${req.get("host")}`;
+    const confirmationUrl = `${hostUrl}/new_password_form.html?token=${rawToken}`;
+
+    const data = {
+      name: user.firstName,
+      confirmationUrl,
+      siteUrl: "uriel.com",
+      logoUrl: `${hostUrl}/images/uriel_bg.png`,
+      User_name: user.firstName,
+      User_email: user.email,
+      companyName: "Uriel",
+      expiryHours: 1,
+    };
+
     const htmlContent = await renderTemplate(data);
     await sendEmail(user.email, "Password Recovery", htmlContent);
-    console.log("Email sent successfully");
-    res.status(200).send("Password recovery email sent successfully");
+
+    return res.status(200).json({
+      status: "success",
+      message: GENERIC_RESET_RESPONSE,
+    });
   } catch (error) {
-    console.error("Error sending email:", error);
-    res.status(500).send("Failed to send password reset email");
+    logger.error(
+      { err: { name: error.name, message: error.message } },
+      "Error sending password reset email",
+    );
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to process password reset request",
+    });
   }
 }
 
 async function confirmPassword(req, res) {
-  const { token, password } = req.body;
-  const {
-    models: { User },
-  } = await dbInitialization;
-  // console.log("password",password)
-  // console.log("token",token)
-  const user = await User.findOne({
-    where: {
-      confirmationCode: token,
-      confirmationExpires: { [Op.gt]: new Date() },
-    },
-  });
+  try {
+    const { token, password } = req.body || {};
+    if (!token || typeof token !== "string") {
+      return res.status(400).json({
+        status: "error",
+        message: "Invalid or expired reset token",
+      });
+    }
+    if (!password || typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({
+        status: "error",
+        message: "Password must be at least 8 characters long",
+      });
+    }
 
-  if (!user) return res.status(400).send("Invalid or expired token");
+    const {
+      models: { User },
+    } = await dbInitialization;
 
-  const encryptedPassword = await encryptPassword(password);
-  console.log("encrypted pass", encryptPassword);
-  user.password = encryptedPassword;
-  user.confirmationCode = null;
-  user.confirmationExpires = null;
-  await user.save();
+    const user = await User.findOne({
+      where: {
+        resetPasswordCode: hashToken(token),
+        resetPasswordExpires: { [Op.gt]: new Date() },
+      },
+    });
 
-  // Redirect to the success page
-  res.redirect("/password-reset-success.html");
+    if (!user) {
+      return res.status(400).json({
+        status: "error",
+        message: "Invalid or expired reset token",
+      });
+    }
+
+    const encryptedPassword = await encryptPassword(password);
+    user.password = encryptedPassword;
+    user.resetPasswordCode = null;
+    user.resetPasswordExpires = null;
+    // Invalidate existing refresh tokens/sessions on password reset
+    user.refreshToken = null;
+    await user.save();
+
+    return res.redirect("/password-reset-success.html");
+  } catch (error) {
+    logger.error(
+      { err: { name: error.name, message: error.message } },
+      "Error confirming password reset",
+    );
+    return res.status(500).json({
+      status: "error",
+      message: "Failed to reset password",
+    });
+  }
 }
 
 module.exports = { sendPasswordResetMail, confirmPassword };

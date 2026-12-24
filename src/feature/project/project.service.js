@@ -14,16 +14,14 @@ class ProjectService {
 
   async createProject(data) {
     const transaction = await this.sequelize.transaction();
-    const { organisationId, ownerId, ...projectData } = data;
-    //check if user is a member of the organisation, before creating project
     try {
-      const project = await this.ProjectRepo.create(projectData, {
+      const project = await this.ProjectRepo.create(data, {
         transaction,
       });
-      const projectMember = await this.ProjectMemberRepo.create(
+      await this.ProjectMemberRepo.create(
         {
-          projectId: project.id,
-          userId: data.ownerId, // Assuming ownerId is passed in data
+          projectId: project.projectId,
+          userId: data.ownerId,
           role: "owner",
         },
         { transaction },
@@ -43,7 +41,7 @@ class ProjectService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      const project = await this.repo.update(projectId, data, { transaction });
+      const project = await this.ProjectRepo.update(projectId, data, { transaction });
 
       await transaction.commit();
 
@@ -64,7 +62,7 @@ class ProjectService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      const project = await this.repo.archive(projectId, { transaction });
+      const project = await this.ProjectRepo.archive(projectId, { transaction });
 
       await transaction.commit();
 
@@ -81,7 +79,7 @@ class ProjectService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      const project = await this.repo.unArchive(projectId, { transaction });
+      const project = await this.ProjectRepo.unArchive(projectId, { transaction });
 
       await transaction.commit();
 
@@ -98,7 +96,7 @@ class ProjectService {
     const transaction = await this.sequelize.transaction();
 
     try {
-      await this.repo.delete(projectId, { transaction });
+      await this.ProjectRepo.delete(projectId, { transaction });
       await transaction.commit();
 
       eventBus.emit(ProjectEvents.PROJECT_DELETED, projectId);
@@ -111,15 +109,15 @@ class ProjectService {
   }
 
   async getAllProjects() {
-    return this.repo.findAll({ isArchived: false });
+    return this.ProjectRepo.findAll({ isArchived: false });
   }
 
   async getAllArchivedProjects() {
-    return this.repo.findAll({ isArchived: true });
+    return this.ProjectRepo.findAll({ isArchived: true });
   }
 
   async getProjectById(projectId) {
-    return this.repo.findById(projectId);
+    return this.ProjectRepo.findById(projectId);
   }
 }
 

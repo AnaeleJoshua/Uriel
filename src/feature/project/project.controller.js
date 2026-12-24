@@ -8,14 +8,14 @@ class ProjectController {
   createProject = async (req, res) => {
     const organisationId = req.params.organisationId;
     req.body.organisationId = organisationId;
-    const userId = req.user.id; // Assuming user ID is available in the request
+    const userId = req.user.userId;
     req.body.ownerId = userId; // Set the ownerId to the current user's ID
     req.body.createdBy = userId; // Set the createdBy field to the current user's ID
     req.body.updatedBy = userId; // Set the updatedBy field to the current user's ID
     try {
       const project = await this.service.createProject(req.body);
       logger.info(
-        `Project created with ID: ${project.id} by User ID: ${userId}`,
+        `Project created with ID: ${project.projectId} by User ID: ${userId}`,
       );
       res.status(201).json(project);
     } catch (err) {
@@ -25,27 +25,27 @@ class ProjectController {
   };
 
   updateProject = async (req, res) => {
-    const project = await this.service.updateProject(req.params.id, req.body);
+    const project = await this.service.updateProject(req.params.projectId, req.body);
     res.status(200).json(project);
   };
 
   archiveProject = async (req, res) => {
-    const project = await this.service.archiveProject(req.params.id);
+    const project = await this.service.archiveProject(req.params.projectId);
     res.status(200).json(project);
   };
 
   unArchiveProject = async (req, res) => {
-    const project = await this.service.unArchiveProject(req.params.id);
+    const project = await this.service.unArchiveProject(req.params.projectId);
     res.status(200).json(project);
   };
 
   deleteProject = async (req, res) => {
-    await this.service.deleteProject(req.params.id);
+    await this.service.deleteProject(req.params.projectId);
     res.status(204).send();
   };
 
   getProjectById = async (req, res) => {
-    const project = await this.service.getProjectById(req.params.id);
+    const project = await this.service.getProjectById(req.params.projectId);
     res.status(200).json(project);
   };
 
