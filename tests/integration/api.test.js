@@ -24,8 +24,10 @@ require.cache[modelInitPath] = {
   exports: Promise.resolve({ sequelize: mockSequelize, models: db }),
 };
 
+const { PassThrough } = require("node:stream");
 const { createApp } = require("../../app");
 const { generateAccessToken } = require("../../src/utils/utility");
+const cloudinary = require("../../src/config/cloudinaryConfig");
 
 let server;
 let baseUrl;
@@ -34,6 +36,8 @@ const originals = {
   findMembership: db.UserOrganisation.findOne,
   destroyMembership: db.UserOrganisation.destroy,
   findOrg: db.Organisation.findOne,
+  findUser: db.User.findOne,
+  uploadStream: cloudinary.uploader.upload_stream,
 };
 
 before(async () => {
@@ -54,6 +58,8 @@ afterEach(() => {
   db.UserOrganisation.findOne = originals.findMembership;
   db.UserOrganisation.destroy = originals.destroyMembership;
   db.Organisation.findOne = originals.findOrg;
+  db.User.findOne = originals.findUser;
+  cloudinary.uploader.upload_stream = originals.uploadStream;
 });
 
 describe("Health & routing smoke tests", () => {
@@ -248,5 +254,111 @@ describe("SEC-03, SEC-04 & SEC-05: Organisation authorisation", () => {
     });
 
     assert.equal(res.status, 400);
+  });
+});
+
+describe("Avatar upload image signature validation", () => {
+  it("rejects spoofed non-image file with allowed image MIME type before Cloudinary upload", async () => {
+    let cloudinaryCalled = false;
+    cloudinary.uploader.upload_stream = () => {
+      cloudinaryCalled = true;
+      return new PassThrough();
+    };
+
+    const tokenA = generateAccessToken("a@example.com", "user_a");
+    const form = new FormData();
+    form.append(
+      "avatar",
+      new Blob(["<script>alert(1)</script>"], { type: "image/png" }),
+      "evil.png",
+    );
+
+    const res = await fetch(`${baseUrl}/users/user_a/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: form,
+    });
+    const body = await res.json();
+
+    assert.equal(res.status, 400);
+    assert.equal(body.status, "error");
+    assert.equal(cloudinaryCalled, false);
+  });
+
+  it("rejects image whose magic bytes do not match its declared MIME type", async () => {
+    let cloudinaryCalled = false;
+    cloudinary.uploader.upload_stream = () => {
+      cloudinaryCalled = true;
+      return new PassThrough();
+    };
+
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const tokenA = generateAccessToken("a@example.com", "user_a");
+    const form = new FormData();
+    form.append(
+      "avatar",
+      new Blob([pngBytes], { type: "image/jpeg" }),
+      "mismatched.jpg",
+    );
+
+    const res = await fetch(`${baseUrl}/users/user_a/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: form,
+    });
+    const body = await res.json();
+
+    assert.equal(res.status, 400);
+    assert.equal(body.status, "error");
+    assert.equal(cloudinaryCalled, false);
+  });
+
+  it("uploads valid image when magic bytes match declared MIME type", async () => {
+    let cloudinaryCalled = false;
+    cloudinary.uploader.upload_stream = (options, cb) => {
+      cloudinaryCalled = true;
+      const stream = new PassThrough();
+      stream.on("finish", () => {
+        cb(null, {
+          secure_url: "https://res.cloudinary.com/demo/image/upload/avatar.png",
+          public_id: `${options.folder}/${options.public_id}`,
+        });
+      });
+      return stream;
+    };
+
+    db.User.findOne = async () => ({
+      userId: "user_a",
+      displayImage: null,
+      save: async () => {},
+    });
+
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const tokenA = generateAccessToken("a@example.com", "user_a");
+    const form = new FormData();
+    form.append(
+      "avatar",
+      new Blob([pngBytes], { type: "image/png" }),
+      "avatar.png",
+    );
+
+    const res = await fetch(`${baseUrl}/users/user_a/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokenA}` },
+      body: form,
+    });
+    const body = await res.json();
+
+    assert.equal(res.status, 200);
+    assert.equal(body.status, "success");
+    assert.equal(
+      body.avatarUrl,
+      "https://res.cloudinary.com/demo/image/upload/avatar.png",
+    );
+    assert.equal(cloudinaryCalled, true);
   });
 });

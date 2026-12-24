@@ -203,5 +203,7 @@ describe("AUTH-01 & EXT-01: Token helpers and image signature verification", () 
     assert.equal(hasValidImageSignature(png), true);
     assert.equal(hasValidImageSignature(webp), true);
     assert.equal(hasValidImageSignature(spoofed), false);
+    assert.equal(hasValidImageSignature(png, "image/png"), true);
+    assert.equal(hasValidImageSignature(png, "image/jpeg"), false);
   });
 });
