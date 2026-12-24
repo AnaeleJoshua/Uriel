@@ -48,9 +48,8 @@ describe("SEC-01: Sensitive data is not logged", () => {
     const filesToCheck = [
       "src/config/database.js",
       "src/shared/middleware/IsAuthenticatedMiddleware.js",
-      "src/auth/refreshController.js",
-      "src/utils/emailConfirmation.js",
-      "src/auth/passwordConfirmation.js",
+      "src/modules/auth/auth.service.js",
+      "src/modules/auth/auth.controller.js",
       "src/utils/utility.js",
     ];
 

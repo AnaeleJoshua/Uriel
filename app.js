@@ -15,13 +15,20 @@ const config = require("./src/config");
 const appLogger = require("./src/config/logger");
 const { authenticateDatabase } = require("./src/config/database");
 const { initRedis } = require("./src/config/redis");
+const redisClient = require("./src/config/redisClient");
 const correlationId = require("./src/shared/middleware/correlationId");
 const requestLogger = require("./src/shared/middleware/requestLogger");
 const { apiLimiter } = require("./src/shared/middleware/rateLimiter");
 const credentials = require("./src/shared/middleware/credentials");
 const errorHandler = require("./src/shared/middleware/errorHandler");
 const { registerAllListeners } = require("./src/shared/events/eventRegistry");
-const router = require("./src/routes/routes");
+const eventBus = require("./src/shared/events/EventBus");
+const cacheManager = require("./src/infrastructure/cache/CacheManager");
+const cloudinaryProvider = require("./src/infrastructure/storage/CloudinaryProvider");
+const emailProvider = require("./src/infrastructure/email/EmailProvider");
+const models = require("./models");
+const createUserModule = require("./src/modules/users");
+const createAuthModule = require("./src/modules/auth");
 
 const swaggerJsDocs = YAML.load(path.join(__dirname, "api.yaml"));
 
@@ -64,6 +71,22 @@ function createApp() {
     });
   });
 
+  const userModule = createUserModule({
+    models,
+    sequelize: models.sequelize,
+    eventBus,
+    cache: cacheManager,
+    cloudinaryProvider,
+  });
+  const authModule = createAuthModule({
+    userRepository: userModule.repository,
+    models,
+    sequelize: models.sequelize,
+    eventBus,
+    redisClient,
+    emailProvider,
+  });
+
   // Routes
   app.get("/api/v1/", (req, res) => res.redirect("/"));
   app.use(
@@ -71,8 +94,8 @@ function createApp() {
     swaggerUI.serve,
     swaggerUI.setup(swaggerJsDocs),
   );
-  app.use("/api/v1/auth", require("./src/routes/authRoute"));
-  app.use("/api/v1/", router);
+  app.use("/api/v1/auth", authModule.router);
+  app.use("/api/v1/users", userModule.router);
   app.use("/api/v1/organisations", require("./src/routes/organisationsRoutes"));
 
   app.get("/", (req, res) =>
@@ -115,7 +138,12 @@ async function startServer() {
     });
 
     // Register domain event listeners before accepting requests
-    registerAllListeners();
+    const { registerUserListeners } = require("./src/modules/users/user.listeners");
+    const { registerAuthListeners } = require("./src/modules/auth/auth.listeners");
+    registerAllListeners([
+      () => registerUserListeners({ eventBus, cache: cacheManager }),
+      () => registerAuthListeners({ eventBus, emailProvider }),
+    ]);
 
     const app = createApp();
     // Mount async project router only after DB is initialized

@@ -37,6 +37,8 @@ const originals = {
   destroyMembership: db.UserOrganisation.destroy,
   findOrg: db.Organisation.findOne,
   findUser: db.User.findOne,
+  findUserByPk: db.User.findByPk,
+  sequelizeTransaction: db.sequelize.transaction,
   uploadStream: cloudinary.uploader.upload_stream,
 };
 
@@ -59,6 +61,8 @@ afterEach(() => {
   db.UserOrganisation.destroy = originals.destroyMembership;
   db.Organisation.findOne = originals.findOrg;
   db.User.findOne = originals.findUser;
+  db.User.findByPk = originals.findUserByPk;
+  db.sequelize.transaction = originals.sequelizeTransaction;
   cloudinary.uploader.upload_stream = originals.uploadStream;
 });
 
@@ -329,7 +333,8 @@ describe("Avatar upload image signature validation", () => {
       return stream;
     };
 
-    db.User.findOne = async () => ({
+    db.sequelize.transaction = mockSequelize.transaction;
+    db.User.findByPk = async () => ({
       userId: "user_a",
       displayImage: null,
       save: async () => {},

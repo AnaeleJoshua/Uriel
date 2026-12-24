@@ -30,7 +30,8 @@ if (!require.cache[modelInitPath]) {
 // Import middleware & logoutController BEFORE calling initRedis(),
 // matching real application startup order.
 const isAuthenticated = require("../../src/shared/middleware/IsAuthenticatedMiddleware");
-const logoutController = require("../../src/auth/logoutController");
+const errorHandler = require("../../src/shared/middleware/errorHandler");
+const createAuthModule = require("../../src/modules/auth");
 const redisClient = require("../../src/config/redisClient");
 const { getRedis, initRedis, closeRedis } = require("../../src/config/redis");
 const { generateAccessToken } = require("../../src/utils/utility");
@@ -158,11 +159,25 @@ describe("Redis shared client & token blacklist enforcement", () => {
       configurable: true,
       get: () => false,
     });
+    const authModule = createAuthModule({
+      userRepository: { findById: async () => null },
+      models: db,
+      sequelize: mockSequelize,
+      redisClient,
+    });
+    const reqLogout = {
+      method: "POST",
+      path: "/api/v1/auth/logout",
+      user: { userId: "user_prod", accessToken: token },
+      cookies: {},
+    };
     const resLogout = createMockRes();
-    await logoutController(
-      { user: { userId: "user_prod", accessToken: token }, cookies: {} },
-      resLogout,
-    );
+    await new Promise((resolve) => {
+      authModule.controller.logout(reqLogout, resLogout, (err) => {
+        if (err) errorHandler(err, reqLogout, resLogout, () => {});
+        resolve();
+      });
+    });
     assert.equal(resLogout.statusCode, 503);
   });
 
