@@ -1,6 +1,6 @@
 const multer = require("multer");
 const crypto = require("crypto");
-const cloudinary = require("../../config/cloudinaryConfig");
+const cloudinaryProvider = require("../../infrastructure/storage/CloudinaryProvider");
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -91,25 +91,6 @@ function ensureAvatarOwnership(req, res, next) {
   return next();
 }
 
-function uploadBufferToCloudinary(buffer, options) {
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      options,
-      (uploadErr, result) => {
-        if (uploadErr) {
-          return reject(uploadErr);
-        }
-        if (!result || (!result.secure_url && !result.url)) {
-          return reject(new Error("Cloudinary upload returned no URL"));
-        }
-        return resolve(result);
-      },
-    );
-    stream.on("error", reject);
-    stream.end(buffer);
-  });
-}
-
 const memoryUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE, files: 1 },
@@ -155,7 +136,7 @@ const upload = {
         const uniqueId = crypto.randomBytes(12).toString("hex");
 
         try {
-          const result = await uploadBufferToCloudinary(req.file.buffer, {
+          const result = await cloudinaryProvider.uploadBuffer(req.file.buffer, {
             folder: `user_${ownerId}/avatars`,
             public_id: `avatar_${Date.now()}_${uniqueId}`,
             format: ext,
