@@ -20,10 +20,28 @@ const logOut = async (req, res) => {
     // Blacklist current access token in Redis until it expires
     const decoded = jwt.decode(token);
     const exp = decoded?.exp;
-    if (exp && redisClient?.isOpen) {
-      const ttl = exp - Math.floor(Date.now() / 1000);
-      if (ttl > 0) {
-        await redisClient.setEx(`bl_${token}`, ttl, "blacklisted");
+    const isProduction = process.env.NODE_ENV === "production";
+    if (exp) {
+      if (!redisClient?.isOpen) {
+        if (isProduction) {
+          logger.error(
+            { userId },
+            "Redis unavailable during logout; cannot blacklist token",
+          );
+          return res.status(503).json({
+            status: "error",
+            message: "Authentication service unavailable",
+          });
+        }
+        logger.warn(
+          { userId },
+          "Redis unavailable during logout; skipping token blacklisting in non-production",
+        );
+      } else {
+        const ttl = exp - Math.floor(Date.now() / 1000);
+        if (ttl > 0) {
+          await redisClient.setEx(`bl_${token}`, ttl, "blacklisted");
+        }
       }
     }
 
@@ -39,7 +57,6 @@ const logOut = async (req, res) => {
       await user.save();
     }
 
-    const isProduction = process.env.NODE_ENV === "production";
     res.clearCookie("refresh-token", {
       httpOnly: true,
       sameSite: isProduction ? "None" : "Lax",

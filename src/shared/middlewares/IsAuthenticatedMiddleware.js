@@ -6,9 +6,20 @@ const redisClient = require("../../config/redisClient");
 dotenv.config();
 
 async function isTokenBlacklisted(token) {
+  const isProduction = process.env.NODE_ENV === "production";
+
   if (!redisClient?.isOpen) {
+    if (isProduction) {
+      const err = new Error("Redis client is not connected");
+      err.code = "REDIS_UNAVAILABLE";
+      throw err;
+    }
+    logger.warn(
+      "Redis unavailable; skipping token blacklist check in non-production",
+    );
     return false;
   }
+
   try {
     const result = await redisClient.get(`bl_${token}`);
     return Boolean(result);
@@ -17,6 +28,11 @@ async function isTokenBlacklisted(token) {
       { err: { name: err.name, message: err.message } },
       "Token blacklist check failed",
     );
+    if (isProduction) {
+      const unavailableErr = new Error("Token blacklist check failed");
+      unavailableErr.code = "REDIS_UNAVAILABLE";
+      throw unavailableErr;
+    }
     return false;
   }
 }
@@ -73,7 +89,20 @@ module.exports = {
       });
     }
 
-    const blacklisted = await isTokenBlacklisted(token);
+    let blacklisted;
+    try {
+      blacklisted = await isTokenBlacklisted(token);
+    } catch (err) {
+      logger.error(
+        { err: { name: err.name, message: err.message }, path: req.path },
+        "Rejecting request because token blacklist could not be verified",
+      );
+      return res.status(503).json({
+        status: "error",
+        message: "Authentication service unavailable",
+      });
+    }
+
     if (blacklisted) {
       return res.status(401).json({
         status: "error",

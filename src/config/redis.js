@@ -26,28 +26,6 @@ function createRedisClient() {
   return client;
 }
 
-async function initRedis() {
-  if (redisClient?.isOpen) {
-    return redisClient;
-  }
-
-  if (!connectingPromise) {
-    redisClient = createRedisClient();
-    connectingPromise = redisClient
-      .connect()
-      .then(() => {
-        logger.info("Redis connection established");
-        return redisClient;
-      })
-      .catch((err) => {
-        connectingPromise = null;
-        throw err;
-      });
-  }
-
-  return connectingPromise;
-}
-
 function getRedis() {
   if (!redisClient) {
     redisClient = createRedisClient();
@@ -55,12 +33,32 @@ function getRedis() {
   return redisClient;
 }
 
+async function initRedis() {
+  const client = getRedis();
+  if (client.isOpen) {
+    return client;
+  }
+
+  if (!connectingPromise) {
+    connectingPromise = client
+      .connect()
+      .then(() => {
+        logger.info("Redis connection established");
+        return client;
+      })
+      .finally(() => {
+        connectingPromise = null;
+      });
+  }
+
+  return connectingPromise;
+}
+
 async function closeRedis() {
   if (redisClient?.isOpen) {
     await redisClient.quit();
-    redisClient = null;
-    connectingPromise = null;
   }
+  connectingPromise = null;
 }
 
 module.exports = {
