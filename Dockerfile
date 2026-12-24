@@ -1,26 +1,27 @@
-# Use Node.js official image
-FROM node:18-alpine
+# Use Node.js LTS Alpine image
+FROM node:20-alpine
+
+ENV NODE_ENV=production
 
 # Set working directory
 WORKDIR /app
 
-# Install bash and dependencies
-RUN apk add --no-cache bash
-
-# Copy package files and install dependencies
+# Copy package manifests and install production dependencies reproducibly
 COPY package*.json ./
-RUN npm install
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Copy rest of the app
-COPY . .
-COPY wait-for-it.sh ./wait-for-it.sh
-RUN chmod +x ./wait-for-it.sh
+# Copy application source
+COPY --chown=node:node . .
 
-# Install sequelize CLI globally (only if really needed at runtime)
-RUN npm install --global sequelize-cli
+# Ensure logs directory exists and is writable by non-root user
+RUN mkdir -p /app/logs && chown -R node:node /app/logs
 
-# Expose the port (Render auto-detects from PORT env var, so this is optional)
-EXPOSE 5000
+# Run as non-root user
+USER node
 
-# Start the app; ensure app uses process.env.PORT
-CMD ["npm", "start"]
+EXPOSE 4000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:${PORT:-4000}/api/v1/health || exit 1
+
+CMD ["node", "app.js"]
