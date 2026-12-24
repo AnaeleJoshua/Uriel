@@ -26,6 +26,7 @@ jobs:
       - name: Run automated tests
         env:
           NODE_ENV: test
-          ACCESS_TOKEN_SECRET: ci-test-access-secret-value
-          REFRESH_TOKEN_SECRET: ci-test-refresh-secret-value
-        run: npm test
+        run: |
+          export ACCESS_TOKEN_SECRET="$(openssl rand -hex 32)"
+          export REFRESH_TOKEN_SECRET="$(openssl rand -hex 32)"
+          npm test

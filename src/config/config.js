@@ -3,7 +3,7 @@ require("dotenv").config();
 module.exports = {
   development: {
     username: process.env.DB_USERNAME || "postgres",
-    password: process.env.DB_PASSWORD || "postgres",
+    password: process.env.DB_PASSWORD,
     database: process.env.DATABASE_NAME || "uriel_db_dev",
     host: process.env.DB_HOST || "127.0.0.1",
     port: parseInt(process.env.DB_PORT, 10) || 5432,
@@ -11,7 +11,7 @@ module.exports = {
   },
   test: {
     username: process.env.DB_USERNAME || "postgres",
-    password: process.env.DB_PASSWORD || "postgres",
+    password: process.env.DB_PASSWORD,
     database: process.env.TEST_DATABASE_NAME || "uriel_db_test",
     host: process.env.DB_HOST || "127.0.0.1",
     port: parseInt(process.env.DB_PORT, 10) || 5432,
