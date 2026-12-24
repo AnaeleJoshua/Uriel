@@ -1,58 +1,68 @@
-openapi: 3.0.0
+openapi: 3.0.3
 info:
-  title: Organisation Management API
-  description: API for managing users, organisations, and their associations.
+  title: Uriel API
+  description: User and organisation management REST API.
   version: 1.0.0
   contact:
     name: Anaele Joshua
-    url: https://github.com/AnaeleJoshua
-    email: anaelejoshua@gmail.com
+    url: https://github.com/AnaeleJoshua/Uriel
 
 servers:
   - url: http://localhost:4000/api/v1
-  - url: http://127.0.0.1:4000/api/v1
-    description: Development Server
+    description: Local development server
   - url: https://uriel-1.onrender.com/api/v1
+    description: Deployed server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh-token
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+    ValidationErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+          example: Invalid request payload
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
 
 paths:
-  # --- Authentication ---
-  /auth/login:
-    post:
-      summary: Login a user and get access token
-      tags: [Authentication]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                email:
-                  type: string
-                  example: user@example.com
-                password:
-                  type: string
-                  example: Password123
+  /health:
+    get:
+      summary: Health check
+      tags: [System]
       responses:
         "200":
-          description: Login successful
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  access_token:
-                    type: string
-                    description: JWT access token to be used in Authorization header
-                  refresh_token:
-                    type: string
-                    description: Token used to request a new access token
-        "401":
-          description: Invalid credentials
+          description: Service is healthy
 
   /auth/register:
     post:
-      summary: Register a new user and return access token
+      summary: Register a new user and create a default organisation
       tags: [Authentication]
       requestBody:
         required: true
@@ -60,45 +70,43 @@ paths:
           application/json:
             schema:
               type: object
+              required: [email, password, firstName, lastName]
+              additionalProperties: false
               properties:
                 email:
                   type: string
-                  example: user@example.com
+                  format: email
                 password:
                   type: string
-                  example: Password123
+                  minLength: 8
+                  maxLength: 128
                 firstName:
                   type: string
-                  example: John
+                  minLength: 1
+                  maxLength: 100
                 lastName:
                   type: string
-                  example: Doe
+                  minLength: 1
+                  maxLength: 100
                 phone:
                   type: string
-                  example: "+123456789"
+                  minLength: 5
+                  maxLength: 30
       responses:
         "201":
-          description: User registered successfully
+          description: Registration successful; sets httpOnly refresh-token cookie and returns accessToken
+        "400":
+          description: Invalid payload
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                    example: Registration successful
-                  access_token:
-                    type: string
-                    description: JWT access token issued after registration
-                  refresh_token:
-                    type: string
-                    description: Token used to obtain new access token
-        "400":
-          description: Invalid input
+                $ref: "#/components/schemas/ValidationErrorResponse"
+        "409":
+          description: User already exists
 
-  /auth/new-access-token:
+  /auth/login:
     post:
-      summary: Get a new access token using refresh token
+      summary: Authenticate user and issue access token + refresh cookie
       tags: [Authentication]
       requestBody:
         required: true
@@ -106,61 +114,65 @@ paths:
           application/json:
             schema:
               type: object
+              required: [email, password]
+              additionalProperties: false
               properties:
-                refresh_token:
+                email:
                   type: string
-                  description: Valid refresh token
+                  format: email
+                password:
+                  type: string
       responses:
         "200":
-          description: New access token issued
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  access_token:
-                    type: string
-                    description: Newly generated JWT access token
-        "403":
-          description: Forbidden - invalid or expired refresh token
+          description: Login successful; returns data.accessToken and sets refresh-token cookie
+        "400":
+          description: Invalid payload
+        "401":
+          description: Invalid credentials
+
+  /auth/new-access-token:
+    post:
+      summary: Rotate refresh token cookie and issue a new access token
+      tags: [Authentication]
+      security:
+        - refreshCookie: []
+      responses:
+        "200":
+          description: New accessToken issued and refresh cookie rotated
+        "401":
+          description: Missing, invalid, expired, or reused refresh token
 
   /auth/logout:
     post:
-      summary: Log out user session
+      summary: Revoke refresh token and blacklist access token
       tags: [Authentication]
       security:
         - bearerAuth: []
       responses:
         "200":
           description: Logout successful
+        "401":
+          description: Authentication required
 
   /auth/confirm-email:
     get:
-      summary: Confirm user email
+      summary: Confirm email address using single-use token
       tags: [Authentication]
       parameters:
-        - name: token
-          in: query
+        - in: query
+          name: token
           required: true
           schema:
             type: string
       responses:
         "200":
-          description: Email confirmed successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  access_token:
-                    type: string
-                    description: New JWT issued upon confirmation
+          description: Email confirmed (HTML confirmation page)
         "400":
           description: Invalid or expired token
 
   /auth/reset-password:
     post:
-      summary: Request password reset
+      summary: Request a password reset email (non-enumerating response)
       tags: [Authentication]
       requestBody:
         required: true
@@ -168,19 +180,20 @@ paths:
           application/json:
             schema:
               type: object
+              required: [email]
               properties:
                 email:
                   type: string
-                  example: user@example.com
+                  format: email
       responses:
         "200":
-          description: Password reset email sent
+          description: Generic confirmation message returned regardless of email existence
         "400":
           description: Invalid email
 
   /auth/reset-password/confirm:
     post:
-      summary: Confirm password reset
+      summary: Reset password with single-use token and invalidate existing sessions
       tags: [Authentication]
       requestBody:
         required: true
@@ -188,86 +201,93 @@ paths:
           application/json:
             schema:
               type: object
+              required: [token, password]
               properties:
                 token:
                   type: string
                 password:
                   type: string
+                  minLength: 8
       responses:
         "302":
-          description: Redirect to password reset success page
+          description: Redirects to password-reset-success.html
         "400":
-          description: Invalid or expired token
+          description: Invalid token or weak password
 
-  # --- User Management ---
   /users/{id}:
     get:
-      summary: Get user by ID
-      tags: [User Management]
+      summary: Get authenticated user's own profile and organisations
+      tags: [Users]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: id
-          in: path
+        - in: path
+          name: id
           required: true
           schema:
             type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: User retrieved successfully
+          description: User profile returned
         "401":
-          description: Unauthorized
+          description: Authentication required
+        "403":
+          description: Forbidden — caller does not own this profile
+        "404":
+          description: User not found
 
   /users/update/{id}:
     patch:
-      summary: Update user profile (excluding ID, email and password)
-      description: >
-        Updates user profile information. The user ID and password fields
-        cannot be updated using this endpoint.
-      tags: [User Management]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-          description: ID of the user to update
+      summary: Update authenticated user's permitted profile fields
+      tags: [Users]
       security:
-        - bearerAuth: [] # Ensure this route is protected
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              properties:
-                firstName: { type: string, example: John }
-                lastName: { type: string, example: Doe }
-                phone: { type: string, example: "+123456789" }
+              minProperties: 1
               additionalProperties: false
-              required:
-                - firstName
-                - lastName
-                - phone
+              properties:
+                firstName:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                lastName:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                phone:
+                  type: string
+                  minLength: 5
+                  maxLength: 30
       responses:
         "200":
-          description: User updated successfully
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  message: { type: string, example: User updated successfully }
-        "400": { description: Failed to update record }
-        "401": { description: Unauthorized }
-        "404": { description: User not found }
+          description: Record updated
+        "400":
+          description: Invalid payload
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden — caller does not own this profile
 
   /users/{id}/upload:
     post:
-      summary: Upload avatar
-      tags: [User Management]
+      summary: Upload avatar image for authenticated user (JPEG/PNG/WebP, max 5MB)
+      tags: [Users]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: id
-          in: path
+        - in: path
+          name: id
           required: true
           schema:
             type: string
@@ -277,122 +297,133 @@ paths:
           multipart/form-data:
             schema:
               type: object
+              required: [avatar]
               properties:
                 avatar:
                   type: string
                   format: binary
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: File uploaded
+          description: Avatar uploaded successfully
         "400":
-          description: File upload failed
+          description: Missing or invalid image file
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden — caller does not own this avatar
 
   /users/{id}/avatar:
     get:
-      summary: Fetch user avatar
-      tags: [User Management]
-      parameters:
-        - name: string
-          in: path
-          required: true
-          schema:
-            type: integer
+      summary: Get avatar URL for authenticated user
+      tags: [Users]
       security:
         - bearerAuth: []
-      responses:
-        "200":
-          description: Avatar retrieved
-        "400":
-          description: Avatar not found
-
-  /users/{id}/forget-password:
-    post:
-      summary: Simulate password recovery (demo)
-      tags: [User Management]
       parameters:
-        - name: id
-          in: path
+        - in: path
+          name: id
           required: true
           schema:
             type: string
       responses:
         "200":
-          description: Password recovery simulated
+          description: Avatar URL returned
+        "401":
+          description: Authentication required
+        "403":
+          description: Forbidden — caller does not own this avatar
+        "404":
+          description: Avatar not found
 
-  # --- Organisation Management ---
   /organisations:
     get:
-      summary: Get all organisations for a user
-      tags: [Organisation Management]
+      summary: List organisations belonging to the authenticated user
+      tags: [Organisations]
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Organisations retrieved successfully
-        "404":
-          description: No organisations found
+          description: List of organisations
+        "401":
+          description: Authentication required
     post:
-      summary: Create a new organisation
-      tags: [Organisation Management]
+      summary: Create a new organisation (caller becomes owner)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Organisation"
-      security:
-        - bearerAuth: []
+              type: object
+              required: [orgName, description]
+              additionalProperties: false
+              properties:
+                orgName:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                description:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
       responses:
         "201":
-          description: Organisation created successfully
+          description: Organisation created
         "400":
-          description: Invalid input
+          description: Invalid payload
+        "401":
+          description: Authentication required
 
   /organisations/{orgId}:
     get:
-      summary: Get organisation by ID
-      tags: [Organisation Management]
+      summary: Get organisation details (members only)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: Organisation retrieved successfully
+          description: Organisation details
+        "401":
+          description: Authentication required
+        "403":
+          description: Caller is not a member of this organisation
         "404":
           description: Organisation not found
 
   /organisations/{orgId}/allUsers:
     get:
-      summary: Get all users in an organisation
-      tags: [Organisation Management]
+      summary: List all members in an organisation (owner or admin only)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: Users retrieved successfully
-        "404":
-          description: No users found for this organisation
+          description: Member list returned
+        "403":
+          description: Insufficient role
 
   /organisations/{orgId}/addUser:
     post:
-      summary: Add a user to an organisation
-      tags: [Organisation Management]
+      summary: Add an existing user to an organisation (owner or admin only)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
@@ -402,25 +433,27 @@ paths:
           application/json:
             schema:
               type: object
+              required: [userId]
               properties:
                 userId:
                   type: string
-                  example: 1
-      security:
-        - bearerAuth: []
       responses:
-        "200":
-          description: User successfully added to the organisation
-        "404":
-          description: Organisation not found
+        "201":
+          description: User added to organisation
+        "403":
+          description: Insufficient role
+        "409":
+          description: User is already a member
 
   /organisations/{orgId}/assign-Admin:
     patch:
-      summary: Assign admin role to a user in organisation
-      tags: [Organisation Management]
+      summary: Promote an organisation member to admin (owner only)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
@@ -430,24 +463,25 @@ paths:
           application/json:
             schema:
               type: object
+              required: [userId]
               properties:
                 userId:
                   type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: User successfully assigned as admin
-        "404":
-          description: Organisation or user not found
+          description: Member promoted to admin
+        "403":
+          description: Owner role required
 
   /organisations/{orgId}/removeAdmin:
     patch:
-      summary: Remove admin role from a user in organisation
-      tags: [Organisation Management]
+      summary: Demote an admin to user role (owner only)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
@@ -457,24 +491,25 @@ paths:
           application/json:
             schema:
               type: object
+              required: [userId]
               properties:
                 userId:
                   type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: Admin role removed successfully
-        "404":
-          description: Organisation or user not found
+          description: Admin role removed
+        "403":
+          description: Owner role required
 
   /organisations/{orgId}/remove-user:
     delete:
-      summary: Remove a user from organisation
-      tags: [Organisation Management]
+      summary: Remove a non-owner member from an organisation (owner or admin only)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
@@ -484,72 +519,34 @@ paths:
           application/json:
             schema:
               type: object
+              required: [userId]
               properties:
                 userId:
                   type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: User removed successfully
-        "404":
-          description: Organisation or user not found
+          description: User removed
+        "400":
+          description: Owner cannot be removed
+        "403":
+          description: Insufficient role
 
   /organisations/{orgId}/leave:
     post:
-      summary: Leave organisation
-      tags: [Organisation Management]
+      summary: Leave an organisation (acts only on the authenticated caller)
+      tags: [Organisations]
+      security:
+        - bearerAuth: []
       parameters:
-        - name: orgId
-          in: path
+        - in: path
+          name: orgId
           required: true
           schema:
             type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                userId:
-                  type: string
-      security:
-        - bearerAuth: []
       responses:
         "200":
-          description: User left organisation
-        "404":
-          description: Organisation or user not found
-
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-
-  schemas:
-    User:
-      type: object
-      properties:
-        userId:
-          type: string
-        email:
-          type: string
-        firstName:
-          type: string
-        lastName:
-          type: string
-        phone:
-          type: string
-        refreshToken:
-          type: string
-
-    Organisation:
-      type: object
-      properties:
-        orgName:
-          type: string
-        description:
-          type: string
+          description: Successfully left organisation
+        "400":
+          description: Owner cannot leave without transferring ownership
+        "403":
+          description: Caller is not a member of this organisation
