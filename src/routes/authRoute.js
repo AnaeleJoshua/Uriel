@@ -1,5 +1,5 @@
-const path = require("path");
 const router = require("express").Router();
+const { authLimiter, strictLimiter } = require("../shared/middleware/rateLimiter");
 const loginRoute = require("./loginRoute");
 const newAccessToken = require("./accessTokenRoute");
 const registrationRoute = require("./regRoute");
@@ -11,12 +11,12 @@ const {
 } = require("../auth/passwordConfirmation");
 
 // Combine individual routes under /auth
-router.use("/login", loginRoute);
-router.use("/register", registrationRoute);
-router.use("/new-access-token", newAccessToken);
+router.use("/login", authLimiter, loginRoute);
+router.use("/register", authLimiter, registrationRoute);
+router.use("/new-access-token", authLimiter, newAccessToken);
 router.use("/logout", logoutRoute);
-router.post("/reset-password", sendPasswordResetMail);
-router.post("/reset-password/confirm", confirmPassword);
+router.post("/reset-password", strictLimiter, sendPasswordResetMail);
+router.post("/reset-password/confirm", strictLimiter, confirmPassword);
 router.get("/confirm-email", confirmEmail);
 
 module.exports = router;

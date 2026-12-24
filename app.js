@@ -15,15 +15,21 @@ const config = require("./src/config");
 const appLogger = require("./src/config/logger");
 const { authenticateDatabase } = require("./src/config/database");
 const { initRedis } = require("./src/config/redis");
-const { logger: requestLogger } = require("./src/shared/middleware/logEvents");
+const correlationId = require("./src/shared/middleware/correlationId");
+const requestLogger = require("./src/shared/middleware/requestLogger");
+const { apiLimiter } = require("./src/shared/middleware/rateLimiter");
 const credentials = require("./src/shared/middleware/credentials");
 const errorHandler = require("./src/shared/middleware/errorHandler");
+const { registerAllListeners } = require("./src/shared/events/eventRegistry");
 const router = require("./src/routes/routes");
 
 const swaggerJsDocs = YAML.load(path.join(__dirname, "api.yaml"));
 
 function createApp() {
   const app = express();
+
+  // Respect X-Forwarded-For behind reverse proxies so rate limiting keys per client IP
+  app.set("trust proxy", 1);
 
   // Security headers
   app.use(helmet({ contentSecurityPolicy: false }));
@@ -36,7 +42,8 @@ function createApp() {
   // Static files
   app.use(express.static(path.join(__dirname, "src/public")));
 
-  // Logging & CORS
+  // Observability & CORS
+  app.use(correlationId);
   app.use(requestLogger);
   app.use(credentials);
   if (process.env.NODE_ENV !== "test") {
@@ -44,6 +51,9 @@ function createApp() {
   }
   app.use(cors(corsOptions));
   app.options("*", cors(corsOptions));
+
+  // Rate limiting
+  app.use("/api/", apiLimiter);
 
   // Health check endpoint (OPS-02)
   app.get("/api/v1/health", (req, res) => {
@@ -103,6 +113,9 @@ async function startServer() {
         "Redis unavailable at startup; token blacklisting disabled until connected",
       );
     });
+
+    // Register domain event listeners before accepting requests
+    registerAllListeners();
 
     const app = createApp();
     // Mount async project router only after DB is initialized
