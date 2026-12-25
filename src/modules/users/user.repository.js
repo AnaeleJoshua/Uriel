@@ -1,4 +1,5 @@
-const BaseRepository = require("../../shared/utils/BaseRepository");
+const { Op } = require("sequelize");
+const BaseRepository = require("../../shared/repository/BaseRepository");
 
 const PROFILE_ATTRIBUTES = [
   "userId",
@@ -62,8 +63,32 @@ class UserRepository extends BaseRepository {
     return this.findOne({ resetPasswordCode }, options);
   }
 
+  async findByValidResetToken(resetPasswordCode, now = new Date(), options = {}) {
+    return this.findOne(
+      {
+        resetPasswordCode,
+        resetPasswordExpires: { [Op.gt]: now },
+      },
+      options,
+    );
+  }
+
   async findByConfirmationToken(confirmationCode, options = {}) {
     return this.findOne({ confirmationCode }, options);
+  }
+
+  async findByValidConfirmationToken(
+    confirmationCode,
+    now = new Date(),
+    options = {},
+  ) {
+    return this.findOne(
+      {
+        confirmationCode,
+        confirmationExpires: { [Op.gt]: now },
+      },
+      options,
+    );
   }
 }
 

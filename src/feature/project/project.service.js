@@ -1,135 +1,99 @@
-const projectRepo = require("./project.repo");
-const logger = require("../../config/logger");
-const projectMemberRepo = require("./projectMembers.repo");
-const dbInitialization = require("../../models/modelInit");
-const eventBus = require("../../event/eventBus");
-const ProjectEvents = require("../../event/project/events");
+const { ORG_ROLES } = require("../../shared/constants/roles");
+const withTransaction = require("../../shared/utils/withTransaction");
+const ProjectEvents = require("./project.events");
 
 class ProjectService {
-  constructor({ projectRepo, projectMemberRepo }, sequelize) {
-    this.ProjectRepo = projectRepo;
-    this.ProjectMemberRepo = projectMemberRepo;
+  constructor({ projectRepo, projectMemberRepo, sequelize, eventBus }) {
+    this.projectRepo = projectRepo;
+    this.projectMemberRepo = projectMemberRepo;
     this.sequelize = sequelize;
+    this.eventBus = eventBus;
   }
 
   async createProject(data) {
-    const transaction = await this.sequelize.transaction();
-    try {
-      const project = await this.ProjectRepo.create(data, {
-        transaction,
-      });
-      await this.ProjectMemberRepo.create(
+    const project = await withTransaction(this.sequelize, async (transaction) => {
+      const created = await this.projectRepo.create(data, { transaction });
+      await this.projectMemberRepo.create(
         {
-          projectId: project.projectId,
+          projectId: created.projectId,
           userId: data.ownerId,
-          role: "owner",
+          role: ORG_ROLES.OWNER,
         },
         { transaction },
       );
-      await transaction.commit();
+      return created;
+    });
 
-      eventBus.emit(ProjectEvents.PROJECT_CREATED, project);
-
-      return project;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+    if (this.eventBus) {
+      this.eventBus.emit(ProjectEvents.PROJECT_CREATED, project);
     }
+
+    return project;
   }
 
   async updateProject(projectId, data) {
-    const transaction = await this.sequelize.transaction();
+    const project = await withTransaction(this.sequelize, (transaction) =>
+      this.projectRepo.update(projectId, data, { transaction }),
+    );
 
-    try {
-      const project = await this.ProjectRepo.update(projectId, data, { transaction });
-
-      await transaction.commit();
-
-      eventBus.emit(ProjectEvents.PROJECT_UPDATED, {
+    if (this.eventBus) {
+      this.eventBus.emit(ProjectEvents.PROJECT_UPDATED, {
         projectId,
         changes: data,
         project,
       });
-
-      return project;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
     }
+
+    return project;
   }
 
   async archiveProject(projectId) {
-    const transaction = await this.sequelize.transaction();
+    const project = await withTransaction(this.sequelize, (transaction) =>
+      this.projectRepo.archive(projectId, { transaction }),
+    );
 
-    try {
-      const project = await this.ProjectRepo.archive(projectId, { transaction });
-
-      await transaction.commit();
-
-      eventBus.emit(ProjectEvents.PROJECT_ARCHIVED, project);
-
-      return project;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+    if (this.eventBus) {
+      this.eventBus.emit(ProjectEvents.PROJECT_ARCHIVED, project);
     }
+
+    return project;
   }
 
   async unArchiveProject(projectId) {
-    const transaction = await this.sequelize.transaction();
+    const project = await withTransaction(this.sequelize, (transaction) =>
+      this.projectRepo.unArchive(projectId, { transaction }),
+    );
 
-    try {
-      const project = await this.ProjectRepo.unArchive(projectId, { transaction });
-
-      await transaction.commit();
-
-      eventBus.emit(ProjectEvents.PROJECT_UNARCHIVED, project);
-
-      return project;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+    if (this.eventBus) {
+      this.eventBus.emit(ProjectEvents.PROJECT_UNARCHIVED, project);
     }
+
+    return project;
   }
 
   async deleteProject(projectId) {
-    const transaction = await this.sequelize.transaction();
+    await withTransaction(this.sequelize, (transaction) =>
+      this.projectRepo.delete(projectId, { transaction }),
+    );
 
-    try {
-      await this.ProjectRepo.delete(projectId, { transaction });
-      await transaction.commit();
-
-      eventBus.emit(ProjectEvents.PROJECT_DELETED, projectId);
-
-      return true;
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+    if (this.eventBus) {
+      this.eventBus.emit(ProjectEvents.PROJECT_DELETED, projectId);
     }
+
+    return true;
   }
 
   async getAllProjects() {
-    return this.ProjectRepo.findAll({ isArchived: false });
+    return this.projectRepo.findAll({ isArchived: false });
   }
 
   async getAllArchivedProjects() {
-    return this.ProjectRepo.findAll({ isArchived: true });
+    return this.projectRepo.findAll({ isArchived: true });
   }
 
   async getProjectById(projectId) {
-    return this.ProjectRepo.findById(projectId);
+    return this.projectRepo.findById(projectId);
   }
 }
 
-module.exports = async function createProjectService() {
-  const { sequelize } = await dbInitialization;
-  const projectRepoInstance = await projectRepo();
-  const projectMemberRepoInstance = await projectMemberRepo();
-  return new ProjectService(
-    {
-      projectRepo: projectRepoInstance,
-      projectMemberRepo: projectMemberRepoInstance,
-    },
-    sequelize,
-  );
-};
+module.exports = ProjectService;

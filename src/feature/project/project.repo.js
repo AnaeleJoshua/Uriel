@@ -1,36 +1,22 @@
-const dbInitialization = require("../../models/modelInit");
+const BaseRepository = require("../../shared/repository/BaseRepository");
 
-class ProjectRepo {
+class ProjectRepo extends BaseRepository {
   constructor(models) {
-    this.Project = models.Project;
-  }
-
-  async create(data, options = {}) {
-    return this.Project.create(data, options);
+    super(models.Project);
+    this.models = models;
   }
 
   async findById(projectId, options = {}) {
-    return this.Project.findOne({
-      where: { projectId },
-      ...options,
-    });
-  }
-
-  async findAll(where = {}, options = {}) {
-    return this.Project.findAll({
-      where,
-      ...options,
-    });
+    return this.findOne({ projectId }, options);
   }
 
   async update(projectId, data, options = {}) {
-    const [_, [project]] = await this.Project.update(data, {
+    const [, rows] = await this.model.update(data, {
       where: { projectId },
       returning: true, // Postgres
       ...options,
     });
-
-    return project;
+    return rows?.[0] || null;
   }
 
   async archive(projectId, options = {}) {
@@ -42,20 +28,18 @@ class ProjectRepo {
   }
 
   async delete(projectId, options = {}) {
-    return this.Project.destroy({
+    return this.model.destroy({
       where: { projectId },
       ...options,
     });
   }
+
   async restoreProject(projectId, options = {}) {
-    return this.Project.restore({
+    return this.model.restore({
       where: { projectId },
       ...options,
     });
   }
 }
 
-module.exports = async () => {
-  const { models } = await dbInitialization;
-  return new ProjectRepo(models);
-};
+module.exports = ProjectRepo;

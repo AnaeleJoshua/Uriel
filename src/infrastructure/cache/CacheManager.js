@@ -1,10 +1,15 @@
-const { getRedis } = require('../../config/redis');
-const logger = require('../../config/logger');
+const { getRedis } = require("../../config/redis");
+const defaultLogger = require("../../config/logger");
 
 /**
- * Redis-backed cache manager.
+ * Redis-backed cache manager with injectable Redis client accessor and logger.
  */
 class CacheManager {
+  constructor({ getClient = getRedis, logger = defaultLogger } = {}) {
+    this.getClient = getClient;
+    this.logger = logger;
+  }
+
   /**
    * Get data from cache.
    * @param {string} key
@@ -12,16 +17,16 @@ class CacheManager {
    */
   async get(key) {
     try {
-      const redis = getRedis();
+      const redis = this.getClient();
       const data = await redis.get(key);
       if (data) {
-        logger.debug({ key }, '[CacheManager] HIT');
+        this.logger.debug({ key }, "[CacheManager] HIT");
         return JSON.parse(data);
       }
-      logger.debug({ key }, '[CacheManager] MISS');
+      this.logger.debug({ key }, "[CacheManager] MISS");
       return null;
     } catch (err) {
-      logger.error({ err, key }, '[CacheManager] Error during GET');
+      this.logger.error({ err, key }, "[CacheManager] Error during GET");
       return null;
     }
   }
@@ -34,13 +39,13 @@ class CacheManager {
    */
   async set(key, value, ttlSeconds = 300) {
     try {
-      const redis = getRedis();
+      const redis = this.getClient();
       await redis.set(key, JSON.stringify(value), {
         EX: ttlSeconds,
       });
-      logger.debug({ key, ttlSeconds }, '[CacheManager] SET');
+      this.logger.debug({ key, ttlSeconds }, "[CacheManager] SET");
     } catch (err) {
-      logger.error({ err, key }, '[CacheManager] Error during SET');
+      this.logger.error({ err, key }, "[CacheManager] Error during SET");
     }
   }
 
@@ -50,11 +55,11 @@ class CacheManager {
    */
   async del(key) {
     try {
-      const redis = getRedis();
+      const redis = this.getClient();
       await redis.del(key);
-      logger.debug({ key }, '[CacheManager] DEL');
+      this.logger.debug({ key }, "[CacheManager] DEL");
     } catch (err) {
-      logger.error({ err, key }, '[CacheManager] Error during DEL');
+      this.logger.error({ err, key }, "[CacheManager] Error during DEL");
     }
   }
 
@@ -64,7 +69,7 @@ class CacheManager {
    */
   async invalidatePattern(pattern) {
     try {
-      const redis = getRedis();
+      const redis = this.getClient();
       let cursor = 0;
       do {
         const result = await redis.scan(cursor, {
@@ -76,11 +81,21 @@ class CacheManager {
           await redis.del(result.keys);
         }
       } while (cursor !== 0);
-      logger.info({ pattern }, '[CacheManager] Pattern invalidation complete');
+      this.logger.info(
+        { pattern },
+        "[CacheManager] Pattern invalidation complete",
+      );
     } catch (err) {
-      logger.error({ err, pattern }, '[CacheManager] Error during pattern invalidation');
+      this.logger.error(
+        { err, pattern },
+        "[CacheManager] Error during pattern invalidation",
+      );
     }
   }
 }
 
-module.exports = new CacheManager();
+const defaultCacheManager = new CacheManager();
+defaultCacheManager.CacheManager = CacheManager;
+defaultCacheManager.createCacheManager = (options) => new CacheManager(options);
+
+module.exports = defaultCacheManager;

@@ -212,6 +212,7 @@ describe("SEC-03, SEC-04 & SEC-05: Organisation authorisation", () => {
 
   it("POST /organisations/:orgId/leave ignores body.userId and removes only caller", async () => {
     let destroyedWhere = null;
+    db.sequelize.transaction = mockSequelize.transaction;
     db.UserOrganisation.findOne = async ({ where }) => ({
       userId: where.userId,
       orgId: where.orgId,
@@ -241,6 +242,7 @@ describe("SEC-03, SEC-04 & SEC-05: Organisation authorisation", () => {
   });
 
   it("prevents organisation owner from leaving without transferring ownership", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
     db.UserOrganisation.findOne = async () => ({
       userId: "user_owner",
       orgId: "org_1",

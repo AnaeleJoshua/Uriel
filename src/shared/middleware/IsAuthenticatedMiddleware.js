@@ -1,44 +1,53 @@
 const jwt = require("jsonwebtoken");
 const dotenv = require("dotenv");
-const logger = require("../../config/logger");
-const redisClient = require("../../config/redisClient");
+const defaultLogger = require("../../config/logger");
+const defaultRedisClient = require("../../config/redisClient");
 
 dotenv.config();
 
-async function isTokenBlacklisted(token) {
-  const isProduction = process.env.NODE_ENV === "production";
+/**
+ * Creates JWT authentication middleware with injectable Redis blacklist client,
+ * secret resolver, environment check, and logger.
+ */
+function createAuthMiddleware({
+  redisClient = defaultRedisClient,
+  getSecret = () => process.env.ACCESS_TOKEN_SECRET,
+  isProduction = () => process.env.NODE_ENV === "production",
+  logger = defaultLogger,
+} = {}) {
+  async function isTokenBlacklisted(token) {
+    const prod = isProduction();
 
-  if (!redisClient?.isOpen) {
-    if (isProduction) {
-      const err = new Error("Redis client is not connected");
-      err.code = "REDIS_UNAVAILABLE";
-      throw err;
+    if (!redisClient?.isOpen) {
+      if (prod) {
+        const err = new Error("Redis client is not connected");
+        err.code = "REDIS_UNAVAILABLE";
+        throw err;
+      }
+      logger.warn(
+        "Redis unavailable; skipping token blacklist check in non-production",
+      );
+      return false;
     }
-    logger.warn(
-      "Redis unavailable; skipping token blacklist check in non-production",
-    );
-    return false;
+
+    try {
+      const result = await redisClient.get(`bl_${token}`);
+      return Boolean(result);
+    } catch (err) {
+      logger.error(
+        { err: { name: err.name, message: err.message } },
+        "Token blacklist check failed",
+      );
+      if (prod) {
+        const unavailableErr = new Error("Token blacklist check failed");
+        unavailableErr.code = "REDIS_UNAVAILABLE";
+        throw unavailableErr;
+      }
+      return false;
+    }
   }
 
-  try {
-    const result = await redisClient.get(`bl_${token}`);
-    return Boolean(result);
-  } catch (err) {
-    logger.error(
-      { err: { name: err.name, message: err.message } },
-      "Token blacklist check failed",
-    );
-    if (isProduction) {
-      const unavailableErr = new Error("Token blacklist check failed");
-      unavailableErr.code = "REDIS_UNAVAILABLE";
-      throw unavailableErr;
-    }
-    return false;
-  }
-}
-
-module.exports = {
-  check: async (req, res, next) => {
+  async function check(req, res, next) {
     const authHeader = req.headers["authorization"];
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -56,7 +65,7 @@ module.exports = {
       });
     }
 
-    const secret = process.env.ACCESS_TOKEN_SECRET;
+    const secret = getSecret();
     if (!secret) {
       logger.error("ACCESS_TOKEN_SECRET is not configured");
       return res.status(500).json({
@@ -117,5 +126,12 @@ module.exports = {
     };
 
     return next();
-  },
-};
+  }
+
+  return { check };
+}
+
+const defaultAuthMiddleware = createAuthMiddleware();
+defaultAuthMiddleware.createAuthMiddleware = createAuthMiddleware;
+
+module.exports = defaultAuthMiddleware;

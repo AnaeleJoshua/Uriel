@@ -1,18 +1,25 @@
 const AUTH_EVENTS = require("./auth.events");
-const { generateRandomToken, hashToken } = require("../../utils/utility");
-const logger = require("../../config/logger");
+const defaultTokenService = require("../../utils/utility");
+const defaultLogger = require("../../config/logger");
 
-function registerAuthListeners({ eventBus, emailProvider }) {
+function registerAuthListeners({
+  eventBus,
+  emailProvider,
+  logger = defaultLogger,
+  tokenService = defaultTokenService,
+  siteUrl = "uriel.com",
+  companyName = "Uriel",
+}) {
   if (!eventBus || !emailProvider) return;
 
   eventBus.on(AUTH_EVENTS.USER_REGISTERED, async ({ user, hostUrl }) => {
-    if (!process.env.SENDGRID_API_KEY) {
+    if (!emailProvider.isConfigured()) {
       return;
     }
 
     try {
-      const rawToken = generateRandomToken();
-      const hashedToken = hashToken(rawToken);
+      const rawToken = tokenService.generateRandomToken();
+      const hashedToken = tokenService.hashToken(rawToken);
       const expirationDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
       await user.update({
@@ -29,10 +36,10 @@ function registerAuthListeners({ eventBus, emailProvider }) {
           name: user.firstName,
           confirmationUrl,
           logoUrl: `${hostUrl}/images/uriel_bg.png`,
-          siteUrl: "Uriel.com",
+          siteUrl,
           User_name: user.firstName,
           User_email: user.email,
-          companyName: "Uriel",
+          companyName,
         },
       });
     } catch (err) {
@@ -58,11 +65,11 @@ function registerAuthListeners({ eventBus, emailProvider }) {
           data: {
             name: user.firstName,
             confirmationUrl,
-            siteUrl: "uriel.com",
+            siteUrl,
             logoUrl: `${hostUrl}/images/uriel_bg.png`,
             User_name: user.firstName,
             User_email: user.email,
-            companyName: "Uriel",
+            companyName,
             expiryHours: 1,
           },
         });

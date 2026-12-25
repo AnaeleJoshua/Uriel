@@ -9,24 +9,29 @@ function createUserModule({
   sequelize,
   eventBus,
   cache,
+  storageProvider,
   cloudinaryProvider,
+  logger,
+  isAuthenticated,
+  upload,
+  userRepository,
 }) {
-  const repository = new UserRepository(models);
+  const repository = userRepository || new UserRepository(models);
   const service = new UserService({
     userRepository: repository,
     sequelize,
     eventBus,
-    cloudinaryProvider,
+    storageProvider: storageProvider || cloudinaryProvider,
   });
   const controller = new UserController(service);
-  const router = createUserRoutes(controller);
+  const router = createUserRoutes(controller, { isAuthenticated, upload });
 
   return {
     router,
     service,
     controller,
     repository,
-    registerListeners: () => registerUserListeners({ eventBus, cache }),
+    registerListeners: () => registerUserListeners({ eventBus, cache, logger }),
   };
 }
 

@@ -1,7 +1,7 @@
 const USER_EVENTS = require("./user.events");
-const logger = require("../../config/logger");
+const defaultLogger = require("../../config/logger");
 
-function registerUserListeners({ eventBus, cache }) {
+function registerUserListeners({ eventBus, cache, logger = defaultLogger }) {
   if (!eventBus) return;
 
   const invalidateUserCache = async ({ userId }) => {

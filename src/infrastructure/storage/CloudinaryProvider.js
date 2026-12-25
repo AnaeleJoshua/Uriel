@@ -1,12 +1,18 @@
-const cloudinary = require("../../config/cloudinaryConfig");
+const defaultCloudinary = require("../../config/cloudinaryConfig");
 
 /**
- * Infrastructure provider for Cloudinary asset uploads and deletion.
+ * Infrastructure storage provider backed by Cloudinary.
+ * Accepts an injectable `client` matching `{ uploader: { upload_stream, destroy } }`
+ * so it can be unit-tested or swapped without touching global configuration.
  */
 class CloudinaryProvider {
+  constructor({ client = defaultCloudinary } = {}) {
+    this.client = client;
+  }
+
   uploadBuffer(buffer, options) {
     return new Promise((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
+      const stream = this.client.uploader.upload_stream(
         options,
         (uploadErr, result) => {
           if (uploadErr) {
@@ -27,8 +33,13 @@ class CloudinaryProvider {
     if (!publicId) {
       return null;
     }
-    return cloudinary.uploader.destroy(publicId);
+    return this.client.uploader.destroy(publicId);
   }
 }
 
-module.exports = new CloudinaryProvider();
+const defaultProvider = new CloudinaryProvider();
+defaultProvider.CloudinaryProvider = CloudinaryProvider;
+defaultProvider.createCloudinaryProvider = (options) =>
+  new CloudinaryProvider(options);
+
+module.exports = defaultProvider;

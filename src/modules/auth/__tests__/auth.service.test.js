@@ -58,13 +58,11 @@ describe("AuthService (src/modules/auth)", () => {
         findByEmail: async () => null,
         create: async () => createdUser,
       },
-      models: {
-        Organisation: {
-          create: async (data) => data,
-        },
-        UserOrganisation: {
-          create: async (data) => data,
-        },
+      organisationRepository: {
+        create: async (data) => data,
+      },
+      membershipRepository: {
+        addMember: async (data) => data,
       },
       sequelize,
       eventBus: {
@@ -94,7 +92,8 @@ describe("AuthService (src/modules/auth)", () => {
     const sequelize = createMockSequelize();
     const service = new AuthService({
       userRepository: { findByEmail: async () => ({ userId: "existing" }) },
-      models: {},
+      organisationRepository: { create: async () => ({}) },
+      membershipRepository: { addMember: async () => ({}) },
       sequelize,
     });
 

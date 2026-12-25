@@ -4,47 +4,66 @@ const asyncHandler = require("../../shared/utils/asyncHandler");
 const GENERIC_RESET_RESPONSE =
   "If an account with that email exists, a password reset link has been sent.";
 
-function setRefreshCookie(res, refreshToken) {
-  const isProduction = process.env.NODE_ENV === "production";
-  res.cookie("refresh-token", refreshToken, {
-    httpOnly: true,
-    sameSite: isProduction ? "None" : "Lax",
-    secure: isProduction,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
-}
-
-function clearRefreshCookie(res) {
-  const isProduction = process.env.NODE_ENV === "production";
-  res.clearCookie("refresh-token", {
-    httpOnly: true,
-    sameSite: isProduction ? "None" : "Lax",
-    secure: isProduction,
-  });
-}
-
 class AuthController {
-  constructor(authService) {
+  constructor(
+    authService,
+    {
+      isProduction = () => process.env.NODE_ENV === "production",
+      getAppBaseUrl = () => process.env.APP_BASE_URL || null,
+    } = {},
+  ) {
     this.authService = authService;
+    this.isProduction =
+      typeof isProduction === "function"
+        ? isProduction
+        : () => Boolean(isProduction);
+    this.getAppBaseUrl =
+      typeof getAppBaseUrl === "function" ? getAppBaseUrl : () => getAppBaseUrl;
 
     this.register = asyncHandler(this.register.bind(this));
     this.login = asyncHandler(this.login.bind(this));
     this.logout = asyncHandler(this.logout.bind(this));
     this.refresh = asyncHandler(this.refresh.bind(this));
     this.confirmEmail = asyncHandler(this.confirmEmail.bind(this));
-    this.requestPasswordReset = asyncHandler(this.requestPasswordReset.bind(this));
-    this.confirmPasswordReset = asyncHandler(this.confirmPasswordReset.bind(this));
+    this.requestPasswordReset = asyncHandler(
+      this.requestPasswordReset.bind(this),
+    );
+    this.confirmPasswordReset = asyncHandler(
+      this.confirmPasswordReset.bind(this),
+    );
+  }
+
+  resolveHostUrl(req) {
+    return this.getAppBaseUrl() || `${req.protocol}://${req.get("host")}`;
+  }
+
+  setRefreshCookie(res, refreshToken) {
+    const prod = this.isProduction();
+    res.cookie("refresh-token", refreshToken, {
+      httpOnly: true,
+      sameSite: prod ? "None" : "Lax",
+      secure: prod,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+  }
+
+  clearRefreshCookie(res) {
+    const prod = this.isProduction();
+    res.clearCookie("refresh-token", {
+      httpOnly: true,
+      sameSite: prod ? "None" : "Lax",
+      secure: prod,
+    });
   }
 
   async register(req, res) {
-    const hostUrl =
-      process.env.APP_BASE_URL || `${req.protocol}://${req.get("host")}`;
+    const hostUrl = this.resolveHostUrl(req);
     const { accessToken, refreshToken, user } = await this.authService.register(
       req.body,
       hostUrl,
     );
 
-    setRefreshCookie(res, refreshToken);
+    this.setRefreshCookie(res, refreshToken);
 
     return res.status(201).json({
       status: "success",
@@ -61,7 +80,7 @@ class AuthController {
       req.body,
     );
 
-    setRefreshCookie(res, refreshToken);
+    this.setRefreshCookie(res, refreshToken);
 
     return res.status(200).json({
       status: "success",
@@ -80,7 +99,7 @@ class AuthController {
       refreshTokenFromCookie: req.cookies?.["refresh-token"],
     });
 
-    clearRefreshCookie(res);
+    this.clearRefreshCookie(res);
 
     return res.status(200).json({
       status: "success",
@@ -93,7 +112,7 @@ class AuthController {
     const { accessToken, refreshToken } =
       await this.authService.refreshToken(tokenFromCookie);
 
-    setRefreshCookie(res, refreshToken);
+    this.setRefreshCookie(res, refreshToken);
 
     return res.status(200).json({
       status: "success",
@@ -113,8 +132,7 @@ class AuthController {
   }
 
   async requestPasswordReset(req, res) {
-    const hostUrl =
-      process.env.APP_BASE_URL || `${req.protocol}://${req.get("host")}`;
+    const hostUrl = this.resolveHostUrl(req);
     await this.authService.requestPasswordReset(req.body?.email, hostUrl);
 
     return res.status(200).json({

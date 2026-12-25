@@ -1,6 +1,6 @@
 const multer = require("multer");
 const crypto = require("crypto");
-const cloudinaryProvider = require("../../infrastructure/storage/CloudinaryProvider");
+const defaultStorageProvider = require("../../infrastructure/storage/CloudinaryProvider");
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -68,7 +68,7 @@ function hasValidImageSignature(buffer, expectedMimeType) {
 
 /**
  * Ensures the authenticated caller owns the target avatar route before Multer
- * buffers or uploads anything to Cloudinary.
+ * buffers or uploads anything to the storage provider.
  */
 function ensureAvatarOwnership(req, res, next) {
   const authenticatedUserId = String(req.user?.userId ?? "");
@@ -107,59 +107,70 @@ const memoryUpload = multer({
   },
 });
 
-const upload = {
-  single(fieldName) {
-    const parseSingle = memoryUpload.single(fieldName);
+/**
+ * Creates avatar upload middleware with an injectable `storageProvider`
+ * implementing `{ uploadBuffer(buffer, options): Promise<{ secure_url?, url?, public_id? }> }`.
+ */
+function createUploadMiddleware({
+  storageProvider = defaultStorageProvider,
+} = {}) {
+  return {
+    single(fieldName) {
+      const parseSingle = memoryUpload.single(fieldName);
 
-    return (req, res, next) => {
-      parseSingle(req, res, async (multerErr) => {
-        if (multerErr) {
-          return next(multerErr);
-        }
+      return (req, res, next) => {
+        parseSingle(req, res, async (multerErr) => {
+          if (multerErr) {
+            return next(multerErr);
+          }
 
-        if (!req.file) {
-          return next();
-        }
+          if (!req.file) {
+            return next();
+          }
 
-        const detectedMimeType = detectImageMimeType(req.file.buffer);
-        if (!detectedMimeType || detectedMimeType !== req.file.mimetype) {
-          const err = new Error(
-            "Invalid file content. Uploaded file does not match its declared image type.",
+          const detectedMimeType = detectImageMimeType(req.file.buffer);
+          if (!detectedMimeType || detectedMimeType !== req.file.mimetype) {
+            const err = new Error(
+              "Invalid file content. Uploaded file does not match its declared image type.",
+            );
+            err.statusCode = 400;
+            err.isOperational = true;
+            return next(err);
+          }
+
+          const ownerId = String(
+            req.user?.userId ?? req.params?.id ?? "unknown",
           );
-          err.statusCode = 400;
-          err.isOperational = true;
-          return next(err);
-        }
+          const ext = MIME_TO_EXT[detectedMimeType] || "jpg";
+          const uniqueId = crypto.randomBytes(12).toString("hex");
 
-        const ownerId = String(req.user?.userId ?? req.params?.id ?? "unknown");
-        const ext = MIME_TO_EXT[detectedMimeType] || "jpg";
-        const uniqueId = crypto.randomBytes(12).toString("hex");
+          try {
+            const result = await storageProvider.uploadBuffer(req.file.buffer, {
+              folder: `user_${ownerId}/avatars`,
+              public_id: `avatar_${Date.now()}_${uniqueId}`,
+              format: ext,
+              allowed_formats: ["jpg", "jpeg", "png", "webp"],
+              transformation: [
+                { width: 400, height: 400, crop: "fill", gravity: "face" },
+              ],
+            });
 
-        try {
-          const result = await cloudinaryProvider.uploadBuffer(req.file.buffer, {
-            folder: `user_${ownerId}/avatars`,
-            public_id: `avatar_${Date.now()}_${uniqueId}`,
-            format: ext,
-            allowed_formats: ["jpg", "jpeg", "png", "webp"],
-            transformation: [
-              { width: 400, height: 400, crop: "fill", gravity: "face" },
-            ],
-          });
+            req.file.path = result.secure_url || result.url;
+            req.file.filename = result.public_id;
+            return next();
+          } catch (uploadErr) {
+            return next(uploadErr);
+          }
+        });
+      };
+    },
+    ensureAvatarOwnership,
+    detectImageMimeType,
+    hasValidImageSignature,
+    ALLOWED_MIME_TYPES,
+    MAX_FILE_SIZE,
+    createUploadMiddleware,
+  };
+}
 
-          req.file.path = result.secure_url || result.url;
-          req.file.filename = result.public_id;
-          return next();
-        } catch (uploadErr) {
-          return next(uploadErr);
-        }
-      });
-    };
-  },
-  ensureAvatarOwnership,
-  detectImageMimeType,
-  hasValidImageSignature,
-  ALLOWED_MIME_TYPES,
-  MAX_FILE_SIZE,
-};
-
-module.exports = upload;
+module.exports = createUploadMiddleware();

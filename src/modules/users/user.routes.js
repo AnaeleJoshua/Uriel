@@ -1,10 +1,13 @@
 const express = require("express");
-const isAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
+const defaultIsAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
 const validate = require("../../shared/middleware/validate");
-const upload = require("../../shared/middleware/uploadMiddleWare");
+const defaultUpload = require("../../shared/middleware/uploadMiddleWare");
 const { updateUserSchema } = require("./user.validation");
 
-function createUserRoutes(userController) {
+function createUserRoutes(
+  userController,
+  { isAuthenticated = defaultIsAuthenticated, upload = defaultUpload } = {},
+) {
   const router = express.Router();
 
   router.get("/:id", [isAuthenticated.check, userController.getUserById]);
@@ -13,7 +16,7 @@ function createUserRoutes(userController) {
     validate(updateUserSchema),
     userController.updateUser,
   ]);
-  // Ownership check runs BEFORE multer buffers or uploads anything to Cloudinary
+  // Ownership check runs BEFORE multer buffers or uploads anything to storage
   router.post("/:id/upload", [
     isAuthenticated.check,
     upload.ensureAvatarOwnership,
