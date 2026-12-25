@@ -1,40 +1,26 @@
-const dbInitialization = require("../../models/modelInit");
+const BaseRepository = require("../../shared/repository/BaseRepository");
 
-class ProjectMemberRepo {
+class ProjectMemberRepo extends BaseRepository {
   constructor(models) {
-    this.ProjectMember = models.ProjectMember;
-  }
-
-  async create(data, options = {}) {
-    return this.ProjectMember.create(data, options);
+    super(models.ProjectMember);
+    this.models = models;
   }
 
   async findById(projectMemberId, options = {}) {
-    return this.ProjectMember.findOne({
-      where: { id: projectMemberId },
-      ...options,
-    });
-  }
-
-  async findAll(where = {}, options = {}) {
-    return this.ProjectMember.findAll({
-      where,
-      ...options,
-    });
+    return this.findOne({ id: projectMemberId }, options);
   }
 
   async update(projectMemberId, data, options = {}) {
-    const [_, [projectMember]] = await this.ProjectMember.update(data, {
+    const [, rows] = await this.model.update(data, {
       where: { id: projectMemberId },
       returning: true, // Postgres
       ...options,
     });
-
-    return projectMember;
+    return rows?.[0] || null;
   }
 
   async softDelete(projectMemberId, removedById, options = {}) {
-    return this.ProjectMember.update(
+    return this.model.update(
       { isActive: false, removedAt: new Date(), removedBy: removedById },
       {
         where: { id: projectMemberId },
@@ -44,7 +30,4 @@ class ProjectMemberRepo {
   }
 }
 
-module.exports = async () => {
-  const { models } = await dbInitialization;
-  return new ProjectMemberRepo(models);
-};
+module.exports = ProjectMemberRepo;

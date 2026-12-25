@@ -11,28 +11,91 @@ const swaggerUI = require("swagger-ui-express");
 const YAML = require("yamljs");
 
 const corsOptions = require("./src/config/cors");
-const config = require("./src/config");
-const appLogger = require("./src/config/logger");
+const defaultConfig = require("./src/config");
+const defaultLogger = require("./src/config/logger");
 const { authenticateDatabase } = require("./src/config/database");
 const { initRedis } = require("./src/config/redis");
-const redisClient = require("./src/config/redisClient");
+const defaultRedisClient = require("./src/config/redisClient");
 const correlationId = require("./src/shared/middleware/correlationId");
 const requestLogger = require("./src/shared/middleware/requestLogger");
 const { apiLimiter } = require("./src/shared/middleware/rateLimiter");
 const credentials = require("./src/shared/middleware/credentials");
 const errorHandler = require("./src/shared/middleware/errorHandler");
+const {
+  createAuthMiddleware,
+} = require("./src/shared/middleware/IsAuthenticatedMiddleware");
+const {
+  createUploadMiddleware,
+} = require("./src/shared/middleware/uploadMiddleWare");
 const { registerAllListeners } = require("./src/shared/events/eventRegistry");
-const eventBus = require("./src/shared/events/EventBus");
-const cacheManager = require("./src/infrastructure/cache/CacheManager");
-const cloudinaryProvider = require("./src/infrastructure/storage/CloudinaryProvider");
-const emailProvider = require("./src/infrastructure/email/EmailProvider");
-const models = require("./models");
+const defaultEventBus = require("./src/shared/events/EventBus");
+const defaultCacheManager = require("./src/infrastructure/cache/CacheManager");
+const defaultStorageProvider = require("./src/infrastructure/storage/CloudinaryProvider");
+const { createEmailProvider } = require("./src/infrastructure/email");
+const defaultModels = require("./models");
+
 const createUserModule = require("./src/modules/users");
 const createAuthModule = require("./src/modules/auth");
+const OrganisationRepository = require("./src/modules/organisations/organisation.repository");
+const createMembershipModule = require("./src/modules/memberships");
+const createOrganisationModule = require("./src/modules/organisations");
+const createProjectModule = require("./src/feature/project");
 
 const swaggerJsDocs = YAML.load(path.join(__dirname, "api.yaml"));
 
-function createApp() {
+function createApp(deps = {}) {
+  const config = deps.config || defaultConfig;
+  const logger = deps.logger || defaultLogger;
+  const models = deps.models || defaultModels;
+  const sequelize = deps.sequelize || models.sequelize;
+  const eventBus = deps.eventBus || defaultEventBus;
+  const cache = deps.cache || defaultCacheManager;
+  const storageProvider =
+    deps.storageProvider || deps.cloudinaryProvider || defaultStorageProvider;
+  const activeRedisClient = deps.redisClient || defaultRedisClient;
+  const emailProvider =
+    deps.emailProvider ||
+    createEmailProvider({
+      config,
+      logger,
+    });
+
+  const isProduction =
+    deps.isProduction ||
+    (deps.config
+      ? () => config.nodeEnv === "production"
+      : () => process.env.NODE_ENV === "production");
+  const getAccessSecret =
+    deps.getAccessSecret ||
+    (deps.config
+      ? () => config.jwt?.accessSecret
+      : () => process.env.ACCESS_TOKEN_SECRET);
+  const getRefreshSecret =
+    deps.getRefreshSecret ||
+    (deps.config
+      ? () => config.jwt?.refreshSecret
+      : () => process.env.REFRESH_TOKEN_SECRET);
+  const getAppBaseUrl =
+    deps.getAppBaseUrl ||
+    (deps.config
+      ? () => config.appBaseUrl || null
+      : () => process.env.APP_BASE_URL || null);
+
+  const isAuthenticated =
+    deps.isAuthenticated ||
+    createAuthMiddleware({
+      redisClient: activeRedisClient,
+      getSecret: getAccessSecret,
+      isProduction,
+      logger,
+    });
+
+  const upload =
+    deps.upload ||
+    createUploadMiddleware({
+      storageProvider,
+    });
+
   const app = express();
 
   // Respect X-Forwarded-For behind reverse proxies so rate limiting keys per client IP
@@ -71,21 +134,70 @@ function createApp() {
     });
   });
 
+  // Compose modules through explicit dependency injection
   const userModule = createUserModule({
     models,
-    sequelize: models.sequelize,
+    sequelize,
     eventBus,
-    cache: cacheManager,
-    cloudinaryProvider,
+    cache,
+    storageProvider,
+    logger,
+    isAuthenticated,
+    upload,
+  });
+  const organisationRepository = new OrganisationRepository(models);
+  const membershipModule = createMembershipModule({
+    models,
+    sequelize,
+    eventBus,
+    cache,
+    logger,
+    isAuthenticated,
+    organisationRepository,
+    userRepository: userModule.repository,
+  });
+  const organisationModule = createOrganisationModule({
+    models,
+    sequelize,
+    eventBus,
+    cache,
+    logger,
+    isAuthenticated,
+    organisationRepository,
+    membershipRepository: membershipModule.repository,
+    userRepository: userModule.repository,
+    membershipRouter: membershipModule.router,
+    authorize: membershipModule.authorize,
   });
   const authModule = createAuthModule({
     userRepository: userModule.repository,
-    models,
-    sequelize: models.sequelize,
+    organisationRepository,
+    membershipRepository: membershipModule.repository,
+    sequelize,
     eventBus,
-    redisClient,
+    redisClient: activeRedisClient,
     emailProvider,
+    logger,
+    isAuthenticated,
+    isProduction,
+    getRefreshSecret,
+    getAppBaseUrl,
   });
+  const projectModule = createProjectModule({
+    models,
+    sequelize,
+    eventBus,
+    logger,
+    isAuthenticated,
+  });
+
+  app.locals.modules = {
+    user: userModule,
+    auth: authModule,
+    membership: membershipModule,
+    organisation: organisationModule,
+    project: projectModule,
+  };
 
   // Routes
   app.get("/api/v1/", (req, res) => res.redirect("/"));
@@ -96,7 +208,8 @@ function createApp() {
   );
   app.use("/api/v1/auth", authModule.router);
   app.use("/api/v1/users", userModule.router);
-  app.use("/api/v1/organisations", require("./src/routes/organisationsRoutes"));
+  app.use("/api/v1/organisations", organisationModule.router);
+  app.use("/api/v1/projects", projectModule.router);
 
   app.get("/", (req, res) =>
     res.sendFile(path.join(__dirname, "src/views/index.html")),
@@ -118,9 +231,9 @@ function createApp() {
 
 async function startServer() {
   try {
-    const validation = config.validateConfig();
+    const validation = defaultConfig.validateConfig();
     if (!validation.valid) {
-      appLogger.error(
+      defaultLogger.error(
         { missing: validation.missing },
         "Missing required environment variables",
       );
@@ -131,33 +244,38 @@ async function startServer() {
 
     // Optional Redis connection (non-fatal if Redis is unavailable in dev)
     initRedis().catch((err) => {
-      appLogger.warn(
+      defaultLogger.warn(
         { err: { name: err.name, message: err.message } },
         "Redis unavailable at startup; token blacklisting disabled until connected",
       );
     });
 
-    // Register domain event listeners before accepting requests
-    const { registerUserListeners } = require("./src/modules/users/user.listeners");
-    const { registerAuthListeners } = require("./src/modules/auth/auth.listeners");
+    const emailProvider = createEmailProvider({
+      config: defaultConfig,
+      logger: defaultLogger,
+    });
+    const app = createApp({ emailProvider });
+    const { user, auth, membership, organisation } = app.locals.modules;
+
+    // Register domain event listeners via each module's public API
     registerAllListeners([
-      () => registerUserListeners({ eventBus, cache: cacheManager }),
-      () => registerAuthListeners({ eventBus, emailProvider }),
+      user.registerListeners,
+      auth.registerListeners,
+      membership.registerListeners,
+      organisation.registerListeners,
     ]);
 
-    const app = createApp();
-    // Mount async project router only after DB is initialized
-    const projectRouter = await require("./src/feature/project/project.routes")();
-    app.use("/api/v1/projects", projectRouter);
-
-    const port = config.port;
+    const port = defaultConfig.port;
     const server = app.listen(port, () => {
-      appLogger.info({ port, env: config.nodeEnv }, "Uriel server listening");
+      defaultLogger.info(
+        { port, env: defaultConfig.nodeEnv },
+        "Uriel server listening",
+      );
     });
 
     return { app, server };
   } catch (err) {
-    appLogger.error(
+    defaultLogger.error(
       { err: { name: err.name, message: err.message } },
       "Error initializing application",
     );

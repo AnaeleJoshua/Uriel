@@ -38,8 +38,16 @@ const config = {
   },
 
   email: {
-    sendgridKey: process.env.SENDGRID_API_KEY,
+    provider: process.env.EMAIL_PROVIDER || null,
     from: process.env.EMAIL_FROM || "noreply@uriel.app",
+    sendgridKey: process.env.SENDGRID_API_KEY || null,
+    smtp: {
+      host: process.env.SMTP_HOST || null,
+      port: parseInt(process.env.SMTP_PORT, 10) || 587,
+      secure: process.env.SMTP_SECURE === "true",
+      user: process.env.SMTP_USER || null,
+      pass: process.env.SMTP_PASS || null,
+    },
   },
 
   cloudinary: {

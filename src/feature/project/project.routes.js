@@ -1,9 +1,12 @@
-const router = require("express").Router();
-const isAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
-const ProjectController = require("./project.controller");
+const express = require("express");
+const defaultIsAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
 
-module.exports = async () => {
-  const controller = await ProjectController();
+function createProjectRoutes(
+  controller,
+  { isAuthenticated = defaultIsAuthenticated } = {},
+) {
+  const router = express.Router();
+
   router.post(
     "/:organisationId",
     [isAuthenticated.check],
@@ -37,4 +40,6 @@ module.exports = async () => {
   router.get("/", [isAuthenticated.check], controller.getAllProjects);
 
   return router;
-};
+}
+
+module.exports = createProjectRoutes;

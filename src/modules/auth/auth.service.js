@@ -1,100 +1,131 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { Op } = require("sequelize");
 const { createId } = require("@paralleldrive/cuid2");
-const {
-  generateAccessToken,
-  generateRefreshToken,
-  generateRandomToken,
-  encryptPassword,
-  hashToken,
-  safeTokenEquals,
-} = require("../../utils/utility");
+const defaultTokenHelpers = require("../../utils/utility");
 const { ORG_ROLES } = require("../../shared/constants/roles");
 const { AppError, UnauthorizedError } = require("../../shared/errors");
-const logger = require("../../config/logger");
+const withTransaction = require("../../shared/utils/withTransaction");
+const defaultLogger = require("../../config/logger");
 const AUTH_EVENTS = require("./auth.events");
 
 class AuthService {
-  constructor({ userRepository, models, sequelize, eventBus, redisClient }) {
+  constructor({
+    userRepository,
+    organisationRepository,
+    membershipRepository,
+    sequelize,
+    eventBus,
+    redisClient,
+    emailProvider,
+    logger = defaultLogger,
+    isProduction = () => process.env.NODE_ENV === "production",
+    getRefreshSecret = () => process.env.REFRESH_TOKEN_SECRET,
+    tokenService = defaultTokenHelpers,
+    passwordHasher = {
+      hash: defaultTokenHelpers.encryptPassword,
+      compare: (plain, hash) => bcrypt.compare(plain, hash),
+    },
+    idGenerator = createId,
+  }) {
     this.userRepository = userRepository;
-    this.models = models;
+    this.organisationRepository = organisationRepository;
+    this.membershipRepository = membershipRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
     this.redisClient = redisClient;
+    this.emailProvider = emailProvider;
+    this.logger = logger;
+    this.isProduction =
+      typeof isProduction === "function" ? isProduction : () => Boolean(isProduction);
+    this.getRefreshSecret =
+      typeof getRefreshSecret === "function"
+        ? getRefreshSecret
+        : () => getRefreshSecret;
+    this.tokenService = tokenService;
+    this.passwordHasher = passwordHasher;
+    this.idGenerator = idGenerator;
   }
 
   async register(payload, hostUrl) {
-    const payloadEmail = payload.email.trim().toLowerCase();
-    const transaction = await this.sequelize.transaction();
-
-    let newUser;
-    let newOrganisation;
-    let accessToken;
-    let refreshToken;
-
-    try {
-      const existingUser = await this.userRepository.findByEmail(payloadEmail, {
-        transaction,
-      });
-      if (existingUser) {
-        await transaction.rollback();
-        throw new AppError("User already exists", 409);
-      }
-
-      const encryptedPassword = await encryptPassword(payload.password);
-      const userId = createId();
-
-      newUser = await this.userRepository.create(
-        {
-          userId,
-          email: payloadEmail,
-          password: encryptedPassword,
-          firstName: payload.firstName.trim(),
-          lastName: payload.lastName.trim(),
-          phone: payload.phone ? payload.phone.trim() : null,
-        },
-        { transaction },
+    if (!this.organisationRepository || !this.membershipRepository) {
+      throw new Error(
+        "AuthService requires organisationRepository and membershipRepository for registration",
       );
-
-      const orgId = createId();
-      newOrganisation = await this.models.Organisation.create(
-        {
-          orgId,
-          orgName: `${newUser.firstName}'s Organisation`,
-          description: `${newUser.firstName}'s organisation`,
-          createdBy: `${newUser.firstName} ${newUser.lastName}`,
-          ownerId: newUser.userId,
-        },
-        { transaction },
-      );
-
-      await this.models.UserOrganisation.create(
-        {
-          userId: newUser.userId,
-          orgId: newOrganisation.orgId,
-          role: ORG_ROLES.OWNER,
-        },
-        { transaction },
-      );
-
-      accessToken = generateAccessToken(payloadEmail, newUser.userId);
-      refreshToken = generateRefreshToken(payloadEmail, newUser.userId);
-
-      await newUser.update(
-        { refreshToken: hashToken(refreshToken) },
-        { transaction },
-      );
-
-      await transaction.commit();
-    } catch (error) {
-      if (!transaction.finished) {
-        await transaction.rollback().catch(() => {});
-      }
-      throw error;
     }
 
-    const emailStatus = process.env.SENDGRID_API_KEY
+    const payloadEmail = payload.email.trim().toLowerCase();
+
+    const { newUser, newOrganisation, accessToken, refreshToken } =
+      await withTransaction(this.sequelize, async (transaction) => {
+        const existingUser = await this.userRepository.findByEmail(
+          payloadEmail,
+          { transaction },
+        );
+        if (existingUser) {
+          throw new AppError("User already exists", 409);
+        }
+
+        const encryptedPassword = await this.passwordHasher.hash(
+          payload.password,
+        );
+        const userId = this.idGenerator();
+
+        const user = await this.userRepository.create(
+          {
+            userId,
+            email: payloadEmail,
+            password: encryptedPassword,
+            firstName: payload.firstName.trim(),
+            lastName: payload.lastName.trim(),
+            phone: payload.phone ? payload.phone.trim() : null,
+          },
+          { transaction },
+        );
+
+        const orgId = this.idGenerator();
+        const org = await this.organisationRepository.create(
+          {
+            orgId,
+            orgName: `${user.firstName}'s Organisation`,
+            description: `${user.firstName}'s organisation`,
+            createdBy: `${user.firstName} ${user.lastName}`,
+            ownerId: user.userId,
+          },
+          { transaction },
+        );
+
+        await this.membershipRepository.addMember(
+          {
+            userId: user.userId,
+            orgId: org.orgId,
+            role: ORG_ROLES.OWNER,
+          },
+          { transaction },
+        );
+
+        const access = this.tokenService.generateAccessToken(
+          payloadEmail,
+          user.userId,
+        );
+        const refresh = this.tokenService.generateRefreshToken(
+          payloadEmail,
+          user.userId,
+        );
+
+        await user.update(
+          { refreshToken: this.tokenService.hashToken(refresh) },
+          { transaction },
+        );
+
+        return {
+          newUser: user,
+          newOrganisation: org,
+          accessToken: access,
+          refreshToken: refresh,
+        };
+      });
+
+    const emailStatus = this.emailProvider?.isConfigured()
       ? "Confirmation email queued"
       : "Email confirmation not configured in this environment";
 
@@ -132,15 +163,24 @@ class AuthService {
       throw new UnauthorizedError("Invalid credentials");
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password);
+    const isPasswordValid = await this.passwordHasher.compare(
+      password,
+      user.password,
+    );
     if (!isPasswordValid) {
       throw new UnauthorizedError("Invalid credentials");
     }
 
-    const accessToken = generateAccessToken(user.email, user.userId);
-    const refreshToken = generateRefreshToken(user.email, user.userId);
+    const accessToken = this.tokenService.generateAccessToken(
+      user.email,
+      user.userId,
+    );
+    const refreshToken = this.tokenService.generateRefreshToken(
+      user.email,
+      user.userId,
+    );
 
-    user.refreshToken = hashToken(refreshToken);
+    user.refreshToken = this.tokenService.hashToken(refreshToken);
     await user.save();
 
     return {
@@ -163,18 +203,18 @@ class AuthService {
 
     const decoded = jwt.decode(accessToken);
     const exp = decoded?.exp;
-    const isProduction = process.env.NODE_ENV === "production";
+    const isProd = this.isProduction();
 
     if (exp) {
       if (!this.redisClient?.isOpen) {
-        if (isProduction) {
-          logger.error(
+        if (isProd) {
+          this.logger.error(
             { userId },
             "Redis unavailable during logout; cannot blacklist token",
           );
           throw new AppError("Authentication service unavailable", 503);
         }
-        logger.warn(
+        this.logger.warn(
           { userId },
           "Redis unavailable during logout; skipping token blacklisting in non-production",
         );
@@ -190,7 +230,10 @@ class AuthService {
     if (
       user &&
       (!refreshTokenFromCookie ||
-        safeTokenEquals(user.refreshToken, hashToken(refreshTokenFromCookie)))
+        this.tokenService.safeTokenEquals(
+          user.refreshToken,
+          this.tokenService.hashToken(refreshTokenFromCookie),
+        ))
     ) {
       user.refreshToken = null;
       await user.save();
@@ -208,11 +251,11 @@ class AuthService {
 
     let decoded;
     try {
-      decoded = jwt.verify(tokenFromCookie, process.env.REFRESH_TOKEN_SECRET, {
+      decoded = jwt.verify(tokenFromCookie, this.getRefreshSecret(), {
         algorithms: ["HS256"],
       });
     } catch (err) {
-      logger.warn({ reason: err.name }, "Refresh token verification failed");
+      this.logger.warn({ reason: err.name }, "Refresh token verification failed");
       throw new UnauthorizedError("Invalid or expired refresh token");
     }
 
@@ -221,11 +264,14 @@ class AuthService {
     }
 
     const user = await this.userRepository.findById(decoded.userId);
-    const incomingHash = hashToken(tokenFromCookie);
+    const incomingHash = this.tokenService.hashToken(tokenFromCookie);
 
-    if (!user || !safeTokenEquals(user.refreshToken, incomingHash)) {
+    if (
+      !user ||
+      !this.tokenService.safeTokenEquals(user.refreshToken, incomingHash)
+    ) {
       if (user && user.refreshToken) {
-        logger.warn(
+        this.logger.warn(
           { userId: user.userId },
           "Refresh token mismatch detected; revoking stored refresh token",
         );
@@ -234,10 +280,18 @@ class AuthService {
       throw new UnauthorizedError("Invalid or expired refresh token");
     }
 
-    const newRefreshToken = generateRefreshToken(user.email, user.userId);
-    await user.update({ refreshToken: hashToken(newRefreshToken) });
+    const newRefreshToken = this.tokenService.generateRefreshToken(
+      user.email,
+      user.userId,
+    );
+    await user.update({
+      refreshToken: this.tokenService.hashToken(newRefreshToken),
+    });
 
-    const accessToken = generateAccessToken(user.email, user.userId);
+    const accessToken = this.tokenService.generateAccessToken(
+      user.email,
+      user.userId,
+    );
 
     return {
       accessToken,
@@ -250,10 +304,10 @@ class AuthService {
       throw new AppError("Invalid or expired confirmation token", 400);
     }
 
-    const user = await this.userRepository.findOne({
-      confirmationCode: hashToken(token),
-      confirmationExpires: { [Op.gt]: new Date() },
-    });
+    const user = await this.userRepository.findByValidConfirmationToken(
+      this.tokenService.hashToken(token),
+      new Date(),
+    );
 
     if (!user) {
       throw new AppError("Invalid or expired confirmation token", 400);
@@ -278,10 +332,10 @@ class AuthService {
       return;
     }
 
-    const rawToken = generateRandomToken();
+    const rawToken = this.tokenService.generateRandomToken();
     const expirationDate = new Date(Date.now() + 60 * 60 * 1000);
 
-    user.resetPasswordCode = hashToken(rawToken);
+    user.resetPasswordCode = this.tokenService.hashToken(rawToken);
     user.resetPasswordExpires = expirationDate;
     await user.save();
 
@@ -302,16 +356,16 @@ class AuthService {
       throw new AppError("Password must be at least 8 characters long", 400);
     }
 
-    const user = await this.userRepository.findOne({
-      resetPasswordCode: hashToken(token),
-      resetPasswordExpires: { [Op.gt]: new Date() },
-    });
+    const user = await this.userRepository.findByValidResetToken(
+      this.tokenService.hashToken(token),
+      new Date(),
+    );
 
     if (!user) {
       throw new AppError("Invalid or expired reset token", 400);
     }
 
-    user.password = await encryptPassword(password);
+    user.password = await this.passwordHasher.hash(password);
     user.resetPasswordCode = null;
     user.resetPasswordExpires = null;
     user.refreshToken = null;

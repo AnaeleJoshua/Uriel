@@ -1,5 +1,5 @@
 const express = require("express");
-const isAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
+const defaultIsAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
 const validate = require("../../shared/middleware/validate");
 const { authLimiter, strictLimiter } = require("../../shared/middleware/rateLimiter");
 const {
@@ -9,7 +9,10 @@ const {
   confirmPasswordResetSchema,
 } = require("./auth.validation");
 
-function createAuthRoutes(authController) {
+function createAuthRoutes(
+  authController,
+  { isAuthenticated = defaultIsAuthenticated } = {},
+) {
   const router = express.Router();
 
   router.post(

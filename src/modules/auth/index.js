@@ -5,28 +5,48 @@ const { registerAuthListeners } = require("./auth.listeners");
 
 function createAuthModule({
   userRepository,
-  models,
+  organisationRepository,
+  membershipRepository,
   sequelize,
   eventBus,
   redisClient,
   emailProvider,
+  logger,
+  isAuthenticated,
+  isProduction,
+  getRefreshSecret,
+  getAppBaseUrl,
+  tokenService,
+  passwordHasher,
+  idGenerator,
 }) {
   const service = new AuthService({
     userRepository,
-    models,
+    organisationRepository,
+    membershipRepository,
     sequelize,
     eventBus,
     redisClient,
+    emailProvider,
+    logger,
+    isProduction,
+    getRefreshSecret,
+    tokenService,
+    passwordHasher,
+    idGenerator,
   });
-  const controller = new AuthController(service);
-  const router = createAuthRoutes(controller);
+  const controller = new AuthController(service, {
+    isProduction,
+    getAppBaseUrl,
+  });
+  const router = createAuthRoutes(controller, { isAuthenticated });
 
   return {
     router,
     service,
     controller,
     registerListeners: () =>
-      registerAuthListeners({ eventBus, emailProvider }),
+      registerAuthListeners({ eventBus, emailProvider, logger, tokenService }),
   };
 }
 

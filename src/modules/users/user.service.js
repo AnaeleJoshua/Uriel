@@ -1,14 +1,21 @@
 const { AppError, NotFoundError } = require("../../shared/errors");
+const withTransaction = require("../../shared/utils/withTransaction");
 const USER_EVENTS = require("./user.events");
 
 const ALLOWED_UPDATE_FIELDS = ["firstName", "lastName", "phone"];
 
 class UserService {
-  constructor({ userRepository, sequelize, eventBus, cloudinaryProvider }) {
+  constructor({
+    userRepository,
+    sequelize,
+    eventBus,
+    storageProvider,
+    cloudinaryProvider,
+  }) {
     this.userRepository = userRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
-    this.cloudinaryProvider = cloudinaryProvider;
+    this.storageProvider = storageProvider || cloudinaryProvider;
   }
 
   async getProfile(userId) {
@@ -61,57 +68,48 @@ class UserService {
     }
 
     const fileUrl = file.path;
-    const transaction = await this.sequelize.transaction();
+    let previousImage = null;
 
     try {
-      const existingUser = await this.userRepository.findById(userId, {
-        transaction,
-      });
-
-      if (!existingUser) {
-        await transaction.rollback();
-        if (file.filename) {
-          await this.cloudinaryProvider.destroy(file.filename).catch(() => {});
-        }
-        throw new NotFoundError("User not found");
-      }
-
-      const previousImage = existingUser.displayImage;
-
-      existingUser.displayImage = fileUrl;
-      await existingUser.save({ transaction });
-      await transaction.commit();
-
-      // Clean up old avatar after DB commit so a failed commit never loses the previous image
-      if (previousImage) {
-        const publicId = previousImage.split("/").slice(-1)[0].split(".")[0];
-        if (publicId) {
-          await this.cloudinaryProvider
-            .destroy(`user_${userId}/avatars/${publicId}`)
-            .catch(() => {});
-        }
-      }
-
-      if (this.eventBus) {
-        this.eventBus.emit(USER_EVENTS.AVATAR_UPDATED, {
-          userId,
-          avatarUrl: fileUrl,
+      previousImage = await withTransaction(this.sequelize, async (transaction) => {
+        const existingUser = await this.userRepository.findById(userId, {
+          transaction,
         });
-      }
 
-      return fileUrl;
+        if (!existingUser) {
+          throw new NotFoundError("User not found");
+        }
+
+        const oldImage = existingUser.displayImage;
+        existingUser.displayImage = fileUrl;
+        await existingUser.save({ transaction });
+        return oldImage;
+      });
     } catch (err) {
-      if (!transaction.finished) {
-        await transaction.rollback().catch(() => {});
-      }
-      if (err instanceof AppError) {
-        throw err;
-      }
-      if (file.filename) {
-        await this.cloudinaryProvider.destroy(file.filename).catch(() => {});
+      if (file.filename && this.storageProvider?.destroy) {
+        await this.storageProvider.destroy(file.filename).catch(() => {});
       }
       throw err;
     }
+
+    // Clean up old avatar after DB commit so a failed commit never loses the previous image
+    if (previousImage && this.storageProvider?.destroy) {
+      const publicId = previousImage.split("/").slice(-1)[0].split(".")[0];
+      if (publicId) {
+        await this.storageProvider
+          .destroy(`user_${userId}/avatars/${publicId}`)
+          .catch(() => {});
+      }
+    }
+
+    if (this.eventBus) {
+      this.eventBus.emit(USER_EVENTS.AVATAR_UPDATED, {
+        userId,
+        avatarUrl: fileUrl,
+      });
+    }
+
+    return fileUrl;
   }
 
   async getAvatar(userId) {
