@@ -8,11 +8,17 @@ class AuthController {
   constructor(
     authService,
     {
+      tokenService,
+      emailConfirmationService,
+      passwordResetService,
       isProduction = () => process.env.NODE_ENV === "production",
       getAppBaseUrl = () => process.env.APP_BASE_URL || null,
     } = {},
   ) {
     this.authService = authService;
+    this.tokenService = tokenService || authService;
+    this.emailConfirmationService = emailConfirmationService || authService;
+    this.passwordResetService = passwordResetService || authService;
     this.isProduction =
       typeof isProduction === "function"
         ? isProduction
@@ -110,7 +116,7 @@ class AuthController {
   async refresh(req, res) {
     const tokenFromCookie = req.cookies?.["refresh-token"] || null;
     const { accessToken, refreshToken } =
-      await this.authService.refreshToken(tokenFromCookie);
+      await this.tokenService.refreshToken(tokenFromCookie);
 
     this.setRefreshCookie(res, refreshToken);
 
@@ -124,7 +130,7 @@ class AuthController {
   }
 
   async confirmEmail(req, res) {
-    await this.authService.confirmEmail(req.query?.token);
+    await this.emailConfirmationService.confirmEmail(req.query?.token);
 
     return res.sendFile(
       path.join(__dirname, "../../public", "email-confirmation-success.html"),
@@ -133,7 +139,10 @@ class AuthController {
 
   async requestPasswordReset(req, res) {
     const hostUrl = this.resolveHostUrl(req);
-    await this.authService.requestPasswordReset(req.body?.email, hostUrl);
+    await this.passwordResetService.requestPasswordReset(
+      req.body?.email,
+      hostUrl,
+    );
 
     return res.status(200).json({
       status: "success",
@@ -142,7 +151,7 @@ class AuthController {
   }
 
   async confirmPasswordReset(req, res) {
-    await this.authService.confirmPasswordReset(req.body || {});
+    await this.passwordResetService.confirmPasswordReset(req.body || {});
     return res.redirect("/password-reset-success.html");
   }
 }

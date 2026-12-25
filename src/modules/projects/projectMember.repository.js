@@ -1,6 +1,6 @@
 const BaseRepository = require("../../shared/repository/BaseRepository");
 
-class ProjectMemberRepo extends BaseRepository {
+class ProjectMemberRepository extends BaseRepository {
   constructor(models) {
     super(models.ProjectMember);
     this.models = models;
@@ -30,4 +30,4 @@ class ProjectMemberRepo extends BaseRepository {
   }
 }
 
-module.exports = ProjectMemberRepo;
+module.exports = ProjectMemberRepository;

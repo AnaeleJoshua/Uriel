@@ -3,6 +3,7 @@ const defaultConfig = require("../../config");
 const defaultLogger = require("../../config/logger");
 const { EmailProvider, NoopTransport } = require("./EmailProvider");
 const EjsTemplateRenderer = require("./EjsTemplateRenderer");
+const { BannerLayout, createBannerLayout } = require("./EmailLayout");
 const {
   createTransport,
   registerTransport,
@@ -13,7 +14,7 @@ const {
 /**
  * Composition factory for the email system.
  * Wires a provider-agnostic `EmailProvider` with an injected or registry-resolved
- * transport and template renderer.
+ * transport, template renderer, and optional HTML layout decorator.
  */
 function createEmailProvider(options = {}) {
   const appConfig = options.config || defaultConfig;
@@ -33,13 +34,21 @@ function createEmailProvider(options = {}) {
   const templateRenderer =
     options.templateRenderer || new EjsTemplateRenderer({ templatesDir });
 
+  const baseUrl =
+    options.baseUrl !== undefined ? options.baseUrl : appConfig.appBaseUrl;
+  const layout =
+    options.layout !== undefined
+      ? options.layout
+      : baseUrl
+        ? createBannerLayout({ baseUrl })
+        : null;
+
   return new EmailProvider({
     transport,
     templateRenderer,
     templatesDir,
+    layout,
     from: options.from !== undefined ? options.from : emailConfig.from,
-    baseUrl:
-      options.baseUrl !== undefined ? options.baseUrl : appConfig.appBaseUrl,
     logger,
   });
 }
@@ -47,6 +56,8 @@ function createEmailProvider(options = {}) {
 module.exports = {
   EmailProvider,
   EjsTemplateRenderer,
+  BannerLayout,
+  createBannerLayout,
   NoopTransport,
   createEmailProvider,
   createTransport,

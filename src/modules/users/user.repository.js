@@ -31,18 +31,6 @@ class UserRepository extends BaseRepository {
     );
   }
 
-  async findUserOrganisations(userId, options = {}) {
-    return this.models.Organisation.findAll({
-      attributes: ["orgId", "orgName", "description"],
-      include: {
-        model: this.model,
-        where: { userId },
-        attributes: [],
-      },
-      ...options,
-    });
-  }
-
   async updateProfile(userId, updates, options = {}) {
     const [updatedRows] = await this.model.update(updates, {
       where: { userId },

@@ -9,30 +9,31 @@ const SILENT_LOGGER = {
 };
 
 /**
- * Provider-agnostic email service.
+ * Provider-agnostic email delivery service.
+ *
+ * Single responsibility: coordinate rendering, optional layout decoration,
+ * and transport dispatch with structured logging and error containment.
  *
  * Depends strictly on injected abstractions:
  * - `transport`: `{ isConfigured(): boolean, send({ from, to, subject, html, text }): Promise<{ accepted: boolean, statusCode?: number, reason?: string }> }`
  * - `templateRenderer`: `{ render(templateName, data): Promise<string> }` or `(templatePath, data) => Promise<string>`
+ * - `layout`: optional `{ wrap(html): string }` or `(html) => string`
  * - `logger`: `{ debug, info, warn, error }`
- *
- * Contains no references to any concrete email provider, template engine,
- * configuration singleton, or environment variables.
  */
 class EmailProvider {
   constructor({
     transport,
     templateRenderer,
     templatesDir,
+    layout = null,
     from,
-    baseUrl,
     logger = SILENT_LOGGER,
   } = {}) {
     this.transport = transport || new NoopTransport();
     this.templateRenderer = templateRenderer || null;
     this.templatesDir = templatesDir || null;
+    this.layout = layout;
     this.from = from || null;
-    this.baseUrl = baseUrl || null;
     this.logger = logger;
   }
 
@@ -44,9 +45,7 @@ class EmailProvider {
 
   async renderTemplate(templateName, data = {}) {
     if (!this.templateRenderer) {
-      throw new Error(
-        "No templateRenderer configured on EmailProvider",
-      );
+      throw new Error("No templateRenderer configured on EmailProvider");
     }
 
     if (typeof this.templateRenderer.render === "function") {
@@ -63,18 +62,17 @@ class EmailProvider {
     throw new Error("Invalid templateRenderer supplied to EmailProvider");
   }
 
-  wrapHtmlWithBanner(htmlContent) {
-    if (!this.baseUrl) {
+  applyLayout(htmlContent) {
+    if (!this.layout) {
       return htmlContent;
     }
-    const normalizedBaseUrl = String(this.baseUrl).replace(/\/+$/, "");
-    const imageUrl = `${normalizedBaseUrl}/images/uriel_bg.png`;
-    return `
-      <div style="text-align: center;">
-        <img src="${imageUrl}" alt="Banner" style="width: 100%; max-width: 600px;" />
-      </div>
-      <div>${htmlContent}</div>
-    `;
+    if (typeof this.layout.wrap === "function") {
+      return this.layout.wrap(htmlContent);
+    }
+    if (typeof this.layout === "function") {
+      return this.layout(htmlContent);
+    }
+    return htmlContent;
   }
 
   async sendEmail(to, subject, htmlContent, textContent) {
@@ -85,7 +83,7 @@ class EmailProvider {
       return false;
     }
 
-    const html = this.wrapHtmlWithBanner(htmlContent);
+    const html = this.applyLayout(htmlContent);
 
     try {
       const result = await this.transport.send({

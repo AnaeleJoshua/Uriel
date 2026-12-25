@@ -6,8 +6,8 @@ const { CacheManager } = require("../../src/infrastructure/cache/CacheManager");
 const {
   CloudinaryProvider,
 } = require("../../src/infrastructure/storage/CloudinaryProvider");
-const ProjectService = require("../../src/feature/project/project.service");
-const PROJECT_EVENTS = require("../../src/feature/project/project.events");
+const ProjectService = require("../../src/modules/projects/project.service");
+const PROJECT_EVENTS = require("../../src/modules/projects/project.events");
 
 const noopLogger = {
   debug: () => {},
@@ -89,10 +89,10 @@ describe("Infrastructure & module DI factories", () => {
     const members = [];
 
     const service = new ProjectService({
-      projectRepo: {
+      projectRepository: {
         create: async (data) => ({ projectId: "proj_1", ...data }),
       },
-      projectMemberRepo: {
+      projectMemberRepository: {
         create: async (data) => members.push(data),
       },
       sequelize: { transaction: async () => tx },
@@ -109,6 +109,6 @@ describe("Infrastructure & module DI factories", () => {
     assert.deepEqual(members, [
       { projectId: "proj_1", userId: "user_1", role: "owner" },
     ]);
-    assert.equal(emitted[0].event, PROJECT_EVENTS.PROJECT_CREATED);
+    assert.equal(emitted[0].event, PROJECT_EVENTS.CREATED);
   });
 });

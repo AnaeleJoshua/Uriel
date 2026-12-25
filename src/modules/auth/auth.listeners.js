@@ -1,12 +1,18 @@
 const AUTH_EVENTS = require("./auth.events");
-const defaultTokenService = require("../../utils/utility");
+const {
+  buildWelcomeEmail,
+  buildPasswordResetEmail,
+} = require("./auth.emailBuilder");
+const defaultHash = require("../../shared/utils/hash");
 const defaultLogger = require("../../config/logger");
+
+const CONFIRMATION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 function registerAuthListeners({
   eventBus,
   emailProvider,
   logger = defaultLogger,
-  tokenService = defaultTokenService,
+  tokenService = defaultHash,
   siteUrl = "uriel.com",
   companyName = "Uriel",
 }) {
@@ -19,29 +25,19 @@ function registerAuthListeners({
 
     try {
       const rawToken = tokenService.generateRandomToken();
-      const hashedToken = tokenService.hashToken(rawToken);
-      const expirationDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
       await user.update({
-        confirmationCode: hashedToken,
-        confirmationExpires: expirationDate,
+        confirmationCode: tokenService.hashToken(rawToken),
+        confirmationExpires: new Date(Date.now() + CONFIRMATION_TOKEN_TTL_MS),
       });
 
-      const confirmationUrl = `${hostUrl}/api/v1/auth/confirm-email?token=${rawToken}`;
-      await emailProvider.sendTemplateEmail({
-        to: user.email,
-        subject: "Email Confirmation",
-        template: "welcome",
-        data: {
-          name: user.firstName,
-          confirmationUrl,
-          logoUrl: `${hostUrl}/images/uriel_bg.png`,
-          siteUrl,
-          User_name: user.firstName,
-          User_email: user.email,
-          companyName,
-        },
+      const message = buildWelcomeEmail({
+        user,
+        hostUrl,
+        rawToken,
+        siteUrl,
+        companyName,
       });
+      await emailProvider.sendTemplateEmail(message);
     } catch (err) {
       logger.error(
         {
@@ -57,22 +53,14 @@ function registerAuthListeners({
     AUTH_EVENTS.PASSWORD_RESET_REQUESTED,
     async ({ user, rawToken, hostUrl }) => {
       try {
-        const confirmationUrl = `${hostUrl}/new_password_form.html?token=${rawToken}`;
-        await emailProvider.sendTemplateEmail({
-          to: user.email,
-          subject: "Password Recovery",
-          template: "password",
-          data: {
-            name: user.firstName,
-            confirmationUrl,
-            siteUrl,
-            logoUrl: `${hostUrl}/images/uriel_bg.png`,
-            User_name: user.firstName,
-            User_email: user.email,
-            companyName,
-            expiryHours: 1,
-          },
+        const message = buildPasswordResetEmail({
+          user,
+          hostUrl,
+          rawToken,
+          siteUrl,
+          companyName,
         });
+        await emailProvider.sendTemplateEmail(message);
       } catch (err) {
         logger.error(
           {

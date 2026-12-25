@@ -39,7 +39,8 @@ const createAuthModule = require("./src/modules/auth");
 const OrganisationRepository = require("./src/modules/organisations/organisation.repository");
 const createMembershipModule = require("./src/modules/memberships");
 const createOrganisationModule = require("./src/modules/organisations");
-const createProjectModule = require("./src/feature/project");
+const createProjectModule = require("./src/modules/projects");
+const createTaskModule = require("./src/modules/tasks");
 
 const swaggerJsDocs = YAML.load(path.join(__dirname, "api.yaml"));
 
@@ -135,6 +136,7 @@ function createApp(deps = {}) {
   });
 
   // Compose modules through explicit dependency injection
+  const organisationRepository = new OrganisationRepository(models);
   const userModule = createUserModule({
     models,
     sequelize,
@@ -144,8 +146,8 @@ function createApp(deps = {}) {
     logger,
     isAuthenticated,
     upload,
+    organisationRepository,
   });
-  const organisationRepository = new OrganisationRepository(models);
   const membershipModule = createMembershipModule({
     models,
     sequelize,
@@ -187,8 +189,19 @@ function createApp(deps = {}) {
     models,
     sequelize,
     eventBus,
+    cache,
     logger,
     isAuthenticated,
+  });
+  const taskModule = createTaskModule({
+    models,
+    sequelize,
+    eventBus,
+    cache,
+    logger,
+    isAuthenticated,
+    projectRepository: projectModule.repository,
+    userRepository: userModule.repository,
   });
 
   app.locals.modules = {
@@ -197,6 +210,7 @@ function createApp(deps = {}) {
     membership: membershipModule,
     organisation: organisationModule,
     project: projectModule,
+    task: taskModule,
   };
 
   // Routes
@@ -210,6 +224,7 @@ function createApp(deps = {}) {
   app.use("/api/v1/users", userModule.router);
   app.use("/api/v1/organisations", organisationModule.router);
   app.use("/api/v1/projects", projectModule.router);
+  app.use("/api/v1/tasks", taskModule.router);
 
   app.get("/", (req, res) =>
     res.sendFile(path.join(__dirname, "src/views/index.html")),
@@ -255,7 +270,8 @@ async function startServer() {
       logger: defaultLogger,
     });
     const app = createApp({ emailProvider });
-    const { user, auth, membership, organisation } = app.locals.modules;
+    const { user, auth, membership, organisation, project, task } =
+      app.locals.modules;
 
     // Register domain event listeners via each module's public API
     registerAllListeners([
@@ -263,6 +279,8 @@ async function startServer() {
       auth.registerListeners,
       membership.registerListeners,
       organisation.registerListeners,
+      project.registerListeners,
+      task.registerListeners,
     ]);
 
     const port = defaultConfig.port;

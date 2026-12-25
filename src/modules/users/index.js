@@ -15,10 +15,12 @@ function createUserModule({
   isAuthenticated,
   upload,
   userRepository,
+  organisationRepository,
 }) {
   const repository = userRepository || new UserRepository(models);
   const service = new UserService({
     userRepository: repository,
+    organisationRepository,
     sequelize,
     eventBus,
     storageProvider: storageProvider || cloudinaryProvider,

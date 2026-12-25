@@ -7,12 +7,14 @@ const ALLOWED_UPDATE_FIELDS = ["firstName", "lastName", "phone"];
 class UserService {
   constructor({
     userRepository,
+    organisationRepository,
     sequelize,
     eventBus,
     storageProvider,
     cloudinaryProvider,
   }) {
     this.userRepository = userRepository;
+    this.organisationRepository = organisationRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
     this.storageProvider = storageProvider || cloudinaryProvider;
@@ -24,7 +26,9 @@ class UserService {
       throw new NotFoundError("User not found");
     }
 
-    const organisations = await this.userRepository.findUserOrganisations(userId);
+    const organisations = this.organisationRepository
+      ? await this.organisationRepository.findAllForUser(userId)
+      : [];
 
     return {
       userId: user.userId,

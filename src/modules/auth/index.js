@@ -1,4 +1,7 @@
 const AuthService = require("./auth.service");
+const AuthTokenService = require("./token.service");
+const EmailConfirmationService = require("./emailConfirmation.service");
+const PasswordResetService = require("./passwordReset.service");
 const AuthController = require("./auth.controller");
 const createAuthRoutes = require("./auth.routes");
 const { registerAuthListeners } = require("./auth.listeners");
@@ -20,6 +23,24 @@ function createAuthModule({
   passwordHasher,
   idGenerator,
 }) {
+  const authTokenService = new AuthTokenService({
+    userRepository,
+    redisClient,
+    logger,
+    isProduction,
+    getRefreshSecret,
+    tokenService,
+  });
+  const emailConfirmationService = new EmailConfirmationService({
+    userRepository,
+    tokenService,
+  });
+  const passwordResetService = new PasswordResetService({
+    userRepository,
+    eventBus,
+    tokenService,
+    passwordHasher,
+  });
   const service = new AuthService({
     userRepository,
     organisationRepository,
@@ -34,8 +55,14 @@ function createAuthModule({
     tokenService,
     passwordHasher,
     idGenerator,
+    authTokenService,
+    emailConfirmationService,
+    passwordResetService,
   });
   const controller = new AuthController(service, {
+    tokenService: authTokenService,
+    emailConfirmationService,
+    passwordResetService,
     isProduction,
     getAppBaseUrl,
   });
@@ -44,6 +71,9 @@ function createAuthModule({
   return {
     router,
     service,
+    tokenService: authTokenService,
+    emailConfirmationService,
+    passwordResetService,
     controller,
     registerListeners: () =>
       registerAuthListeners({ eventBus, emailProvider, logger, tokenService }),
