@@ -38,6 +38,9 @@ const originals = {
   findOrg: db.Organisation.findOne,
   findUser: db.User.findOne,
   findUserByPk: db.User.findByPk,
+  findProject: db.Project.findOne,
+  createProject: db.Project.create,
+  createProjectMember: db.ProjectMember.create,
   sequelizeTransaction: db.sequelize.transaction,
   uploadStream: cloudinary.uploader.upload_stream,
 };
@@ -62,6 +65,9 @@ afterEach(() => {
   db.Organisation.findOne = originals.findOrg;
   db.User.findOne = originals.findUser;
   db.User.findByPk = originals.findUserByPk;
+  db.Project.findOne = originals.findProject;
+  db.Project.create = originals.createProject;
+  db.ProjectMember.create = originals.createProjectMember;
   db.sequelize.transaction = originals.sequelizeTransaction;
   cloudinary.uploader.upload_stream = originals.uploadStream;
 });
@@ -367,5 +373,63 @@ describe("Avatar upload image signature validation", () => {
       "https://res.cloudinary.com/demo/image/upload/avatar.png",
     );
     assert.equal(cloudinaryCalled, true);
+  });
+});
+
+describe("Phase 2.4: Projects routes mounted via createApp()", () => {
+  it("requires authentication on /api/v1/projects", async () => {
+    const res = await fetch(`${baseUrl}/projects`);
+    assert.equal(res.status, 401);
+  });
+
+  it("validates project creation payload and rejects unknown fields", async () => {
+    const token = generateAccessToken("a@example.com", "user_a");
+    const res = await fetch(`${baseUrl}/projects/org_1`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: "", ownerId: "spoofed" }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 400);
+    assert.equal(body.status, "error");
+    assert.ok(Array.isArray(body.errors));
+  });
+
+  it("creates a project with owner membership and returns 404 when missing", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
+    let createdMember = null;
+    db.Project.create = async (data) => ({ projectId: "proj_1", ...data });
+    db.ProjectMember.create = async (data) => {
+      createdMember = data;
+      return data;
+    };
+    db.Project.findOne = async () => null;
+
+    const token = generateAccessToken("a@example.com", "user_a");
+    const createRes = await fetch(`${baseUrl}/projects/org_1`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: "Uriel API", description: "Core backend" }),
+    });
+    const created = await createRes.json();
+    assert.equal(createRes.status, 201);
+    assert.equal(created.projectId, "proj_1");
+    assert.equal(created.organisationId, "org_1");
+    assert.deepEqual(createdMember, {
+      projectId: "proj_1",
+      userId: "user_a",
+      role: "owner",
+    });
+
+    const missingRes = await fetch(`${baseUrl}/projects/org_1/missing_proj`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(missingRes.status, 404);
   });
 });

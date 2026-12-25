@@ -2,8 +2,8 @@ const asyncHandler = require("../../shared/utils/asyncHandler");
 const defaultLogger = require("../../config/logger");
 
 class ProjectController {
-  constructor(service, { logger = defaultLogger } = {}) {
-    this.service = service;
+  constructor(projectService, { logger = defaultLogger } = {}) {
+    this.projectService = projectService;
     this.logger = logger;
 
     this.createProject = asyncHandler(this.createProject.bind(this));
@@ -27,7 +27,7 @@ class ProjectController {
       createdBy: userId,
       updatedBy: userId,
     };
-    const project = await this.service.createProject(payload);
+    const project = await this.projectService.createProject(payload);
     this.logger.info(
       { projectId: project.projectId, userId },
       "Project created",
@@ -36,40 +36,48 @@ class ProjectController {
   }
 
   async updateProject(req, res) {
-    const project = await this.service.updateProject(
+    const userId = req.user?.userId;
+    const payload = userId ? { ...req.body, updatedBy: userId } : req.body;
+    const project = await this.projectService.updateProject(
       req.params.projectId,
-      req.body,
+      payload,
     );
     return res.status(200).json(project);
   }
 
   async archiveProject(req, res) {
-    const project = await this.service.archiveProject(req.params.projectId);
+    const project = await this.projectService.archiveProject(
+      req.params.projectId,
+    );
     return res.status(200).json(project);
   }
 
   async unArchiveProject(req, res) {
-    const project = await this.service.unArchiveProject(req.params.projectId);
+    const project = await this.projectService.unArchiveProject(
+      req.params.projectId,
+    );
     return res.status(200).json(project);
   }
 
   async deleteProject(req, res) {
-    await this.service.deleteProject(req.params.projectId);
+    await this.projectService.deleteProject(req.params.projectId);
     return res.status(204).send();
   }
 
   async getProjectById(req, res) {
-    const project = await this.service.getProjectById(req.params.projectId);
+    const project = await this.projectService.getProjectById(
+      req.params.projectId,
+    );
     return res.status(200).json(project);
   }
 
   async getAllProjects(req, res) {
-    const projects = await this.service.getAllProjects();
+    const projects = await this.projectService.getAllProjects();
     return res.status(200).json(projects);
   }
 
   async getAllArchivedProjects(req, res) {
-    const projects = await this.service.getAllArchivedProjects();
+    const projects = await this.projectService.getAllArchivedProjects();
     return res.status(200).json(projects);
   }
 }

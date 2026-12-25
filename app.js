@@ -39,7 +39,7 @@ const createAuthModule = require("./src/modules/auth");
 const OrganisationRepository = require("./src/modules/organisations/organisation.repository");
 const createMembershipModule = require("./src/modules/memberships");
 const createOrganisationModule = require("./src/modules/organisations");
-const createProjectModule = require("./src/feature/project");
+const createProjectModule = require("./src/modules/projects");
 
 const swaggerJsDocs = YAML.load(path.join(__dirname, "api.yaml"));
 
@@ -187,6 +187,7 @@ function createApp(deps = {}) {
     models,
     sequelize,
     eventBus,
+    cache,
     logger,
     isAuthenticated,
   });
@@ -255,7 +256,7 @@ async function startServer() {
       logger: defaultLogger,
     });
     const app = createApp({ emailProvider });
-    const { user, auth, membership, organisation } = app.locals.modules;
+    const { user, auth, membership, organisation, project } = app.locals.modules;
 
     // Register domain event listeners via each module's public API
     registerAllListeners([
@@ -263,6 +264,7 @@ async function startServer() {
       auth.registerListeners,
       membership.registerListeners,
       organisation.registerListeners,
+      project.registerListeners,
     ]);
 
     const port = defaultConfig.port;
