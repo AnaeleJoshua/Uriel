@@ -12,6 +12,7 @@ const SendGridTransport = require("../../src/infrastructure/email/transports/Sen
 const SmtpTransport = require("../../src/infrastructure/email/transports/SmtpTransport");
 const {
   createEmailProvider,
+  createBannerLayout,
   createTransport,
   registerTransport,
   resolveProviderName,
@@ -25,7 +26,7 @@ const noopLogger = {
 };
 
 describe("EmailProvider dependency injection & transport abstraction", () => {
-  it("has zero coupling to concrete providers, template engines, config, or process.env", () => {
+  it("has zero coupling to concrete providers, template engines, branding markup, config, or env", () => {
     const source = fs.readFileSync(
       path.join(__dirname, "../../src/infrastructure/email/EmailProvider.js"),
       "utf8",
@@ -34,7 +35,18 @@ describe("EmailProvider dependency injection & transport abstraction", () => {
     assert.doesNotMatch(source, /nodemailer|SmtpTransport/i);
     assert.doesNotMatch(source, /require\(["']ejs["']\)/);
     assert.doesNotMatch(source, /require\(["']\.\.\/\.\.\/config/);
+    assert.doesNotMatch(source, /uriel_bg\.png|wrapHtmlWithBanner|Banner/i);
     assert.doesNotMatch(source, /process\.env/);
+  });
+
+  it("decorates HTML only when a layout is injected (BannerLayout SRP)", () => {
+    const layout = createBannerLayout({ baseUrl: "https://uriel.app/" });
+    const wrapped = layout.wrap("<p>Hello</p>");
+    assert.match(wrapped, /https:\/\/uriel\.app\/images\/uriel_bg\.png/);
+    assert.match(wrapped, /<p>Hello<\/p>/);
+
+    const emptyLayout = createBannerLayout({ baseUrl: null });
+    assert.equal(emptyLayout.wrap("<p>Hello</p>"), "<p>Hello</p>");
   });
 
   it("defaults to NoopTransport when no transport is injected", async () => {
@@ -69,7 +81,7 @@ describe("EmailProvider dependency injection & transport abstraction", () => {
       const provider = new EmailProvider({
         transport: customTransport,
         from: "team@uriel.app",
-        baseUrl: "https://uriel.app/",
+        layout: createBannerLayout({ baseUrl: "https://uriel.app/" }),
         logger: noopLogger,
         templateRenderer: async (templatePath, data) =>
           `<p>Welcome ${data.name}</p>`,

@@ -43,7 +43,9 @@ describe("UserService (src/modules/users)", () => {
           displayImage: null,
           isVerified: true,
         }),
-        findUserOrganisations: async () => [{ orgId: "org_1", orgName: "Analytical" }],
+      },
+      organisationRepository: {
+        findAllForUser: async () => [{ orgId: "org_1", orgName: "Analytical" }],
       },
       sequelize: {
         transaction: async () => {

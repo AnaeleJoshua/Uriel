@@ -1,46 +1,52 @@
-const jwt = require('jsonwebtoken');
-const config = require('../../config');
+const jwt = require("jsonwebtoken");
 
-/**
- * Generate an access token (short-lived).
- * @param {Object} payload - Data to encode (userId, email)
- * @returns {string} JWT access token
- */
-function generateAccessToken(payload) {
-  return jwt.sign(payload, config.jwt.accessSecret, {
-    expiresIn: config.jwt.accessExpiration,
-  });
+function parseExpiration(rawExp, fallback) {
+  if (!rawExp) return fallback;
+  return /^\d+$/.test(rawExp) ? Number(rawExp) : rawExp;
+}
+
+function generateToken(payload, secret, expiresIn) {
+  return jwt.sign(payload, secret, { algorithm: "HS256", expiresIn });
 }
 
 /**
- * Generate a refresh token (long-lived).
- * @param {Object} payload - Data to encode (userId)
- * @returns {string} JWT refresh token
+ * Generate a short-lived HS256 access token tagged with `type: "access"`.
  */
-function generateRefreshToken(payload) {
-  return jwt.sign(payload, config.jwt.refreshSecret, {
-    expiresIn: config.jwt.refreshExpiration,
-  });
+function generateAccessToken(email, userId, options = {}) {
+  const payload = { email, userId, type: "access" };
+  const secret = options.secret || process.env.ACCESS_TOKEN_SECRET;
+  const expiration = parseExpiration(
+    options.expiresIn || process.env.JWT_ACCESS_EXPIRATION,
+    "15m",
+  );
+  return generateToken(payload, secret, expiration);
 }
 
 /**
- * Verify an access token.
- * @param {string} token
- * @returns {Object} Decoded payload
- * @throws {Error} If token is invalid or expired
+ * Generate a long-lived HS256 refresh token tagged with `type: "refresh"`.
  */
-function verifyAccessToken(token) {
-  return jwt.verify(token, config.jwt.accessSecret);
+function generateRefreshToken(email, userId, options = {}) {
+  const payload = { email, userId, type: "refresh" };
+  const secret = options.secret || process.env.REFRESH_TOKEN_SECRET;
+  const expiration = parseExpiration(
+    options.expiresIn ||
+      process.env.REFRESH_TOKEN_EXPIRATION ||
+      process.env.JWT_REFRESH_EXPIRATION,
+    "7d",
+  );
+  return generateToken(payload, secret, expiration);
 }
 
-/**
- * Verify a refresh token.
- * @param {string} token
- * @returns {Object} Decoded payload
- * @throws {Error} If token is invalid or expired
- */
-function verifyRefreshToken(token) {
-  return jwt.verify(token, config.jwt.refreshSecret);
+function verifyAccessToken(token, secret = process.env.ACCESS_TOKEN_SECRET) {
+  return jwt.verify(token, secret, { algorithms: ["HS256"] });
+}
+
+function verifyRefreshToken(token, secret = process.env.REFRESH_TOKEN_SECRET) {
+  return jwt.verify(token, secret, { algorithms: ["HS256"] });
+}
+
+function decodeToken(token) {
+  return jwt.decode(token);
 }
 
 module.exports = {
@@ -48,4 +54,5 @@ module.exports = {
   generateRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,
+  decodeToken,
 };

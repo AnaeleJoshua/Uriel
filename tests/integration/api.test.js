@@ -41,6 +41,8 @@ const originals = {
   findProject: db.Project.findOne,
   createProject: db.Project.create,
   createProjectMember: db.ProjectMember.create,
+  findTask: db.Task.findOne,
+  createTask: db.Task.create,
   sequelizeTransaction: db.sequelize.transaction,
   uploadStream: cloudinary.uploader.upload_stream,
 };
@@ -68,6 +70,8 @@ afterEach(() => {
   db.Project.findOne = originals.findProject;
   db.Project.create = originals.createProject;
   db.ProjectMember.create = originals.createProjectMember;
+  db.Task.findOne = originals.findTask;
+  db.Task.create = originals.createTask;
   db.sequelize.transaction = originals.sequelizeTransaction;
   cloudinary.uploader.upload_stream = originals.uploadStream;
 });
@@ -428,6 +432,60 @@ describe("Phase 2.4: Projects routes mounted via createApp()", () => {
     });
 
     const missingRes = await fetch(`${baseUrl}/projects/org_1/missing_proj`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(missingRes.status, 404);
+  });
+});
+
+describe("Phase 2.5: Tasks routes mounted via createApp()", () => {
+  it("requires authentication on /api/v1/tasks", async () => {
+    const res = await fetch(`${baseUrl}/tasks/task_1`);
+    assert.equal(res.status, 401);
+  });
+
+  it("validates task creation payload and rejects unknown fields", async () => {
+    const token = generateAccessToken("a@example.com", "user_a");
+    const res = await fetch(`${baseUrl}/tasks/project/proj_1`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ title: "", createdBy: "spoofed" }),
+    });
+    const body = await res.json();
+    assert.equal(res.status, 400);
+    assert.equal(body.status, "error");
+    assert.ok(Array.isArray(body.errors));
+  });
+
+  it("creates a task in an existing project and returns 404 for a missing task", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
+    db.Project.findOne = async () => ({ projectId: "proj_1" });
+    db.Task.create = async (data) => ({ taskId: "task_1", ...data });
+    db.Task.findOne = async () => null;
+
+    const token = generateAccessToken("a@example.com", "user_a");
+    const createRes = await fetch(`${baseUrl}/tasks/project/proj_1`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        title: "Ship tasks module",
+        status: "in_progress",
+      }),
+    });
+    const created = await createRes.json();
+    assert.equal(createRes.status, 201);
+    assert.equal(created.status, "success");
+    assert.equal(created.data.taskId, "task_1");
+    assert.equal(created.data.projectId, "proj_1");
+    assert.equal(created.data.createdBy, "user_a");
+
+    const missingRes = await fetch(`${baseUrl}/tasks/missing_task`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(missingRes.status, 404);
