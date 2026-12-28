@@ -7,21 +7,13 @@ process.env.NODE_ENV = "test";
 process.env.ACCESS_TOKEN_SECRET = "integration-access-secret-123456";
 process.env.REFRESH_TOKEN_SECRET = "integration-refresh-secret-654321";
 
-// Stub modelInit before requiring app so integration tests need no live Postgres
-const db = require("../../models");
+const db = require("../../src/infrastructure/database/models");
 const mockSequelize = {
   transaction: async () => ({
     commit: async () => {},
     rollback: async () => {},
   }),
   authenticate: async () => {},
-};
-const modelInitPath = require.resolve("../../src/models/modelInit");
-require.cache[modelInitPath] = {
-  id: modelInitPath,
-  filename: modelInitPath,
-  loaded: true,
-  exports: Promise.resolve({ sequelize: mockSequelize, models: db }),
 };
 
 const { PassThrough } = require("node:stream");

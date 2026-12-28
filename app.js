@@ -32,7 +32,7 @@ const defaultEventBus = require("./src/shared/events/EventBus");
 const defaultCacheManager = require("./src/infrastructure/cache/CacheManager");
 const defaultStorageProvider = require("./src/infrastructure/storage/CloudinaryProvider");
 const { createEmailProvider } = require("./src/infrastructure/email");
-const defaultModels = require("./models");
+const defaultModels = require("./src/infrastructure/database/models");
 
 const createUserModule = require("./src/modules/users");
 const createAuthModule = require("./src/modules/auth");

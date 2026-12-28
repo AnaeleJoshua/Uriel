@@ -20,7 +20,7 @@ const registerPayload = require("../../src/schemas/registerPayload");
 const updateUserPayload = require("../../src/schemas/updateUserPayload");
 const { ORG_ROLES } = require("../../src/shared/constants/roles");
 const { getSequelize } = require("../../src/config/database");
-const db = require("../../models");
+const db = require("../../src/infrastructure/database/models");
 const jwt = require("jsonwebtoken");
 
 function createMockRes() {
@@ -65,7 +65,7 @@ describe("SEC-01: Sensitive data is not logged", () => {
 });
 
 describe("DB-01: Single shared Sequelize instance", () => {
-  it("models/index.js uses the exact same instance as src/config/database.js", () => {
+  it("src/infrastructure/database/models uses the exact same instance as src/config/database.js", () => {
     assert.strictEqual(db.sequelize, getSequelize());
   });
 });
