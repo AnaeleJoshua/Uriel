@@ -8,13 +8,17 @@ function registerOrganisationListeners({
 }) {
   if (!eventBus) return;
 
-  const invalidateOrgCache = async ({ orgId }) => {
-    if (!cache || !orgId) return;
+  const invalidateOrgCache = async ({ orgId, ownerId }) => {
+    if (!cache) return;
     try {
-      await cache.del(`org:${orgId}`);
+      if (orgId) await cache.del(`org:${orgId}`);
+      if (ownerId) {
+        await cache.del(`user:${ownerId}:organisations`);
+        await cache.del(`user:${ownerId}`);
+      }
     } catch (err) {
       logger.warn(
-        { orgId, err: { name: err.name, message: err.message } },
+        { orgId, ownerId, err: { name: err.name, message: err.message } },
         "Failed to invalidate organisation cache",
       );
     }

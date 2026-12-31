@@ -23,6 +23,7 @@ function createUserModule({
     organisationRepository,
     sequelize,
     eventBus,
+    cache,
     storageProvider: storageProvider || cloudinaryProvider,
   });
   const controller = new UserController(service);

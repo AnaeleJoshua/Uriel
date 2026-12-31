@@ -24,6 +24,7 @@ function createMembershipModule({
     userRepository,
     sequelize,
     eventBus,
+    cache,
   });
   const controller = new MembershipController(service);
   const router = createMembershipRoutes(controller, authorize, {

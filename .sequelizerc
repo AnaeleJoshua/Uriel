@@ -2,7 +2,7 @@ const path = require("path");
 
 module.exports = {
   config: path.resolve("./src/config", "config.js"),
-  "models-path": path.resolve("./models"),
-  "migrations-path": path.resolve("./migrations"),
+  "models-path": path.resolve("./src/infrastructure/database/models"),
+  "migrations-path": path.resolve("./src/infrastructure/database/migrations"),
   "seeders-path": path.resolve("./scripts"),
 };

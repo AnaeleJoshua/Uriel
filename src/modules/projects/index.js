@@ -23,6 +23,7 @@ function createProjectModule({
     projectMemberRepository: memberRepository,
     sequelize,
     eventBus,
+    cache,
   });
   const controller = new ProjectController(service, { logger });
   const router = createProjectRoutes(controller, { isAuthenticated });

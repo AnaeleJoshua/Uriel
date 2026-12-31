@@ -8,8 +8,7 @@ process.env.ACCESS_TOKEN_SECRET =
 process.env.REFRESH_TOKEN_SECRET =
   process.env.REFRESH_TOKEN_SECRET || "test-refresh-secret-key-67890";
 
-// Stub modelInit before requiring app/logoutController so tests need no live Postgres
-const db = require("../../models");
+const db = require("../../src/infrastructure/database/models");
 const mockSequelize = {
   transaction: async () => ({
     commit: async () => {},
@@ -17,15 +16,6 @@ const mockSequelize = {
   }),
   authenticate: async () => {},
 };
-const modelInitPath = require.resolve("../../src/models/modelInit");
-if (!require.cache[modelInitPath]) {
-  require.cache[modelInitPath] = {
-    id: modelInitPath,
-    filename: modelInitPath,
-    loaded: true,
-    exports: Promise.resolve({ sequelize: mockSequelize, models: db }),
-  };
-}
 
 // Import middleware & logoutController BEFORE calling initRedis(),
 // matching real application startup order.

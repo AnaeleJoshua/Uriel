@@ -20,6 +20,8 @@ function registerProjectListeners({
     try {
       if (projectId) await cache.del(`project:${projectId}`);
       if (organisationId) await cache.del(`org:${organisationId}:projects`);
+      await cache.del("projects:active");
+      await cache.del("projects:archived");
     } catch (err) {
       logger.warn(
         {

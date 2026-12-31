@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const Sequelize = require("sequelize");
-const { getSequelize } = require("../src/config/database");
+const { getSequelize } = require("../../../config/database");
 
 const basename = path.basename(__filename);
 const sequelize = getSequelize();

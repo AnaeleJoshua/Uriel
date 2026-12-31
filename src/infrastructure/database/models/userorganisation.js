@@ -1,6 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
-const { ORG_ROLES } = require("../src/shared/constants/roles");
+const { ORG_ROLES } = require("../../../shared/constants/roles");
 
 module.exports = (sequelize, DataTypes) => {
   class UserOrganisation extends Model {

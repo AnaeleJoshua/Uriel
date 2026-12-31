@@ -7,6 +7,8 @@ const {
 const withTransaction = require("../../shared/utils/withTransaction");
 const MEMBERSHIP_EVENTS = require("./membership.events");
 
+const MEMBERSHIP_CACHE_TTL_SECONDS = 300;
+
 class MembershipService {
   constructor({
     membershipRepository,
@@ -14,25 +16,51 @@ class MembershipService {
     userRepository,
     sequelize,
     eventBus,
+    cache,
   }) {
     this.membershipRepository = membershipRepository;
     this.organisationRepository = organisationRepository;
     this.userRepository = userRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
+    this.cache = cache;
+  }
+
+  async _readThroughCache(
+    key,
+    fetcher,
+    ttlSeconds = MEMBERSHIP_CACHE_TTL_SECONDS,
+  ) {
+    if (!this.cache) {
+      return fetcher();
+    }
+    if (typeof this.cache.getOrSet === "function") {
+      return this.cache.getOrSet(key, fetcher, ttlSeconds);
+    }
+    const cached = await this.cache.get(key);
+    if (cached !== null) {
+      return cached;
+    }
+    const value = await fetcher();
+    if (value !== null && value !== undefined) {
+      await this.cache.set(key, value, ttlSeconds);
+    }
+    return value;
   }
 
   async getOrganisationUsers(orgId) {
-    const users = await this.membershipRepository.listOrganisationUsers(orgId);
-    if (!users.length) {
-      throw new NotFoundError("No users found for this organisation");
-    }
+    return this._readThroughCache(`org:${orgId}:members`, async () => {
+      const users = await this.membershipRepository.listOrganisationUsers(orgId);
+      if (!users.length) {
+        throw new NotFoundError("No users found for this organisation");
+      }
 
-    return users.map((user) => ({
-      userId: user.userId,
-      name: `${user.firstName} ${user.lastName}`,
-      email: user.email,
-    }));
+      return users.map((user) => ({
+        userId: user.userId,
+        name: `${user.firstName} ${user.lastName}`,
+        email: user.email,
+      }));
+    });
   }
 
   async addUser(orgId, userId) {

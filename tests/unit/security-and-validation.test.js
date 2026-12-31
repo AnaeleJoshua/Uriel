@@ -7,7 +7,7 @@ process.env.NODE_ENV = "test";
 process.env.ACCESS_TOKEN_SECRET = "test-access-secret-key-12345";
 process.env.REFRESH_TOKEN_SECRET = "test-refresh-secret-key-67890";
 
-const SchemaValidationMiddleware = require("../../src/shared/middleware/SchemaValidationMiddleware");
+const validate = require("../../src/shared/middleware/validate");
 const errorHandler = require("../../src/shared/middleware/errorHandler");
 const { hasValidImageSignature } = require("../../src/shared/middleware/uploadMiddleWare");
 const {
@@ -16,11 +16,11 @@ const {
   hashToken,
   safeTokenEquals,
 } = require("../../src/utils/utility");
-const registerPayload = require("../../src/schemas/registerPayload");
-const updateUserPayload = require("../../src/schemas/updateUserPayload");
+const { registerSchema } = require("../../src/modules/auth/auth.validation");
+const { updateUserSchema } = require("../../src/modules/users/user.validation");
 const { ORG_ROLES } = require("../../src/shared/constants/roles");
 const { getSequelize } = require("../../src/config/database");
-const db = require("../../models");
+const db = require("../../src/infrastructure/database/models");
 const jwt = require("jsonwebtoken");
 
 function createMockRes() {
@@ -65,7 +65,7 @@ describe("SEC-01: Sensitive data is not logged", () => {
 });
 
 describe("DB-01: Single shared Sequelize instance", () => {
-  it("models/index.js uses the exact same instance as src/config/database.js", () => {
+  it("src/infrastructure/database/models uses the exact same instance as src/config/database.js", () => {
     assert.strictEqual(db.sequelize, getSequelize());
   });
 });
@@ -78,67 +78,65 @@ describe("SEC-05: Canonical organisation role alignment", () => {
 });
 
 describe("API-01/API-02/API-04: Schema validation middleware", () => {
-  it("returns HTTP 400 for short passwords and protected extra fields", () => {
-    const middleware = SchemaValidationMiddleware.verify(registerPayload);
-    let nextCalled = false;
+  it("returns HTTP 400 ValidationError for short passwords and protected extra fields", () => {
+    const middleware = validate(registerSchema, "body", 400);
+    let capturedErr = null;
+    const req = {
+      body: {
+        email: "user@example.com",
+        password: "123",
+        firstName: "Ada",
+        lastName: "Lovelace",
+        isVerified: true,
+      },
+    };
     const res = createMockRes();
 
-    middleware(
-      {
-        body: {
-          email: "user@example.com",
-          password: "123",
-          firstName: "Ada",
-          lastName: "Lovelace",
-          isVerified: true,
-        },
-      },
-      res,
-      () => {
-        nextCalled = true;
-      },
-    );
+    middleware(req, res, (err) => {
+      capturedErr = err;
+    });
 
-    assert.equal(nextCalled, false);
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.body.status, "error");
-    assert.ok(Array.isArray(res.body.errors));
+    assert.ok(capturedErr);
+    assert.equal(capturedErr.statusCode, 400);
+    assert.ok(Array.isArray(capturedErr.details));
+    assert.ok(capturedErr.details.length >= 2);
   });
 
   it("allows valid registration payload through", () => {
-    const middleware = SchemaValidationMiddleware.verify(registerPayload);
-    let nextCalled = false;
+    const middleware = validate(registerSchema, "body", 400);
+    let capturedErr = "not-called";
+    const req = {
+      body: {
+        email: "ada@example.com",
+        password: "StrongPassword123",
+        firstName: "Ada",
+        lastName: "Lovelace",
+      },
+    };
     const res = createMockRes();
 
-    middleware(
-      {
-        body: {
-          email: "ada@example.com",
-          password: "StrongPassword123",
-          firstName: "Ada",
-          lastName: "Lovelace",
-        },
-      },
-      res,
-      () => {
-        nextCalled = true;
-      },
-    );
+    middleware(req, res, (err) => {
+      capturedErr = err;
+    });
 
-    assert.equal(nextCalled, true);
+    assert.equal(capturedErr, undefined);
   });
 
-  it("rejects protected fields in updateUserPayload", () => {
-    const middleware = SchemaValidationMiddleware.verify(updateUserPayload);
+  it("rejects protected fields in updateUserSchema", () => {
+    const middleware = validate(updateUserSchema, "body", 400);
+    let capturedErr = null;
     const res = createMockRes();
 
     middleware(
       { body: { role: "owner", password: "hackedpassword" } },
       res,
-      () => assert.fail("next should not be called"),
+      (err) => {
+        capturedErr = err;
+      },
     );
 
-    assert.equal(res.statusCode, 400);
+    assert.ok(capturedErr);
+    assert.equal(capturedErr.statusCode, 400);
   });
 });
 
