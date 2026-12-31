@@ -24,6 +24,7 @@ function createOrganisationModule({
     userRepository,
     sequelize,
     eventBus,
+    cache,
   });
   const controller = new OrganisationController(service);
   const router = createOrganisationRoutes(

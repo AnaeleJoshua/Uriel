@@ -12,7 +12,11 @@ function registerMembershipListeners({
     if (!cache) return;
     try {
       if (orgId) await cache.del(`org:${orgId}:members`);
-      if (userId) await cache.del(`user:${userId}:permissions`);
+      if (userId) {
+        await cache.del(`user:${userId}:permissions`);
+        await cache.del(`user:${userId}:organisations`);
+        await cache.del(`user:${userId}`);
+      }
     } catch (err) {
       logger.warn(
         { orgId, userId, err: { name: err.name, message: err.message } },

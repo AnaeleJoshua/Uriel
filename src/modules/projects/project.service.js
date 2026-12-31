@@ -3,17 +3,43 @@ const { NotFoundError } = require("../../shared/errors");
 const withTransaction = require("../../shared/utils/withTransaction");
 const PROJECT_EVENTS = require("./project.events");
 
+const PROJECT_CACHE_TTL_SECONDS = 300;
+
 class ProjectService {
   constructor({
     projectRepository,
     projectMemberRepository,
     sequelize,
     eventBus,
+    cache,
   }) {
     this.projectRepository = projectRepository;
     this.projectMemberRepository = projectMemberRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
+    this.cache = cache;
+  }
+
+  async _readThroughCache(
+    key,
+    fetcher,
+    ttlSeconds = PROJECT_CACHE_TTL_SECONDS,
+  ) {
+    if (!this.cache) {
+      return fetcher();
+    }
+    if (typeof this.cache.getOrSet === "function") {
+      return this.cache.getOrSet(key, fetcher, ttlSeconds);
+    }
+    const cached = await this.cache.get(key);
+    if (cached !== null) {
+      return cached;
+    }
+    const value = await fetcher();
+    if (value !== null && value !== undefined) {
+      await this.cache.set(key, value, ttlSeconds);
+    }
+    return value;
   }
 
   async createProject(data) {
@@ -116,19 +142,25 @@ class ProjectService {
   }
 
   async getAllProjects() {
-    return this.projectRepository.findAll({ isArchived: false });
+    return this._readThroughCache("projects:active", () =>
+      this.projectRepository.findAll({ isArchived: false }),
+    );
   }
 
   async getAllArchivedProjects() {
-    return this.projectRepository.findAll({ isArchived: true });
+    return this._readThroughCache("projects:archived", () =>
+      this.projectRepository.findAll({ isArchived: true }),
+    );
   }
 
   async getProjectById(projectId) {
-    const project = await this.projectRepository.findById(projectId);
-    if (!project) {
-      throw new NotFoundError("Project not found");
-    }
-    return project;
+    return this._readThroughCache(`project:${projectId}`, async () => {
+      const project = await this.projectRepository.findById(projectId);
+      if (!project) {
+        throw new NotFoundError("Project not found");
+      }
+      return project;
+    });
   }
 }
 

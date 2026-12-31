@@ -3,6 +3,7 @@ const withTransaction = require("../../shared/utils/withTransaction");
 const USER_EVENTS = require("./user.events");
 
 const ALLOWED_UPDATE_FIELDS = ["firstName", "lastName", "phone"];
+const USER_CACHE_TTL_SECONDS = 300;
 
 class UserService {
   constructor({
@@ -10,6 +11,7 @@ class UserService {
     organisationRepository,
     sequelize,
     eventBus,
+    cache,
     storageProvider,
     cloudinaryProvider,
   }) {
@@ -17,29 +19,50 @@ class UserService {
     this.organisationRepository = organisationRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
+    this.cache = cache;
     this.storageProvider = storageProvider || cloudinaryProvider;
   }
 
-  async getProfile(userId) {
-    const user = await this.userRepository.findProfileById(userId);
-    if (!user) {
-      throw new NotFoundError("User not found");
+  async _readThroughCache(key, fetcher, ttlSeconds = USER_CACHE_TTL_SECONDS) {
+    if (!this.cache) {
+      return fetcher();
     }
+    if (typeof this.cache.getOrSet === "function") {
+      return this.cache.getOrSet(key, fetcher, ttlSeconds);
+    }
+    const cached = await this.cache.get(key);
+    if (cached !== null) {
+      return cached;
+    }
+    const value = await fetcher();
+    if (value !== null && value !== undefined) {
+      await this.cache.set(key, value, ttlSeconds);
+    }
+    return value;
+  }
 
-    const organisations = this.organisationRepository
-      ? await this.organisationRepository.findAllForUser(userId)
-      : [];
+  async getProfile(userId) {
+    return this._readThroughCache(`user:${userId}`, async () => {
+      const user = await this.userRepository.findProfileById(userId);
+      if (!user) {
+        throw new NotFoundError("User not found");
+      }
 
-    return {
-      userId: user.userId,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      phone: user.phone,
-      displayImage: user.displayImage,
-      isVerified: user.isVerified,
-      organisations,
-    };
+      const organisations = this.organisationRepository
+        ? await this.organisationRepository.findAllForUser(userId)
+        : [];
+
+      return {
+        userId: user.userId,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        phone: user.phone,
+        displayImage: user.displayImage,
+        isVerified: user.isVerified,
+        organisations,
+      };
+    });
   }
 
   async updateProfile(userId, payload) {
@@ -117,16 +140,18 @@ class UserService {
   }
 
   async getAvatar(userId) {
-    const user = await this.userRepository.findOne(
-      { userId },
-      { attributes: ["displayImage"] },
-    );
+    return this._readThroughCache(`user:${userId}:avatar`, async () => {
+      const user = await this.userRepository.findOne(
+        { userId },
+        { attributes: ["displayImage"] },
+      );
 
-    if (!user || !user.displayImage) {
-      throw new NotFoundError("Avatar not found");
-    }
+      if (!user || !user.displayImage) {
+        throw new NotFoundError("Avatar not found");
+      }
 
-    return user.displayImage;
+      return user.displayImage;
+    });
   }
 }
 

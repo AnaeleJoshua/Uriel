@@ -1,4 +1,4 @@
-const BaseRepository = require("../../shared/utils/BaseRepository");
+const BaseRepository = require("../../shared/repository/BaseRepository");
 
 class MembershipRepository extends BaseRepository {
   constructor(models) {

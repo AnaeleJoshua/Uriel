@@ -16,8 +16,21 @@ function registerUserListeners({ eventBus, cache, logger = defaultLogger }) {
     }
   };
 
+  const invalidateAvatarCache = async ({ userId }) => {
+    if (!cache || !userId) return;
+    try {
+      await cache.del(`user:${userId}`);
+      await cache.del(`user:${userId}:avatar`);
+    } catch (err) {
+      logger.warn(
+        { userId, err: { name: err.name, message: err.message } },
+        "Failed to invalidate user avatar cache",
+      );
+    }
+  };
+
   eventBus.on(USER_EVENTS.PROFILE_UPDATED, invalidateUserCache);
-  eventBus.on(USER_EVENTS.AVATAR_UPDATED, invalidateUserCache);
+  eventBus.on(USER_EVENTS.AVATAR_UPDATED, invalidateAvatarCache);
 }
 
 module.exports = { registerUserListeners };

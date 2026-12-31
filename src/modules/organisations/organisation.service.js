@@ -3,6 +3,8 @@ const { NotFoundError } = require("../../shared/errors");
 const withTransaction = require("../../shared/utils/withTransaction");
 const ORGANISATION_EVENTS = require("./organisation.events");
 
+const ORG_CACHE_TTL_SECONDS = 300;
+
 class OrganisationService {
   constructor({
     organisationRepository,
@@ -10,44 +12,68 @@ class OrganisationService {
     userRepository,
     sequelize,
     eventBus,
+    cache,
   }) {
     this.organisationRepository = organisationRepository;
     this.membershipRepository = membershipRepository;
     this.userRepository = userRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
+    this.cache = cache;
+  }
+
+  async _readThroughCache(key, fetcher, ttlSeconds = ORG_CACHE_TTL_SECONDS) {
+    if (!this.cache) {
+      return fetcher();
+    }
+    if (typeof this.cache.getOrSet === "function") {
+      return this.cache.getOrSet(key, fetcher, ttlSeconds);
+    }
+    const cached = await this.cache.get(key);
+    if (cached !== null) {
+      return cached;
+    }
+    const value = await fetcher();
+    if (value !== null && value !== undefined) {
+      await this.cache.set(key, value, ttlSeconds);
+    }
+    return value;
   }
 
   async getOrganisationById(orgId) {
-    const organisation = await this.organisationRepository.findByOrgId(orgId, {
-      attributes: [
-        "orgId",
-        "orgName",
-        "description",
-        "ownerId",
-        "createdBy",
-        "createdAt",
-        "updatedAt",
-      ],
+    return this._readThroughCache(`org:${orgId}`, async () => {
+      const organisation = await this.organisationRepository.findByOrgId(orgId, {
+        attributes: [
+          "orgId",
+          "orgName",
+          "description",
+          "ownerId",
+          "createdBy",
+          "createdAt",
+          "updatedAt",
+        ],
+      });
+
+      if (!organisation) {
+        throw new NotFoundError("Organization not found");
+      }
+
+      return organisation.toJSON ? organisation.toJSON() : organisation;
     });
-
-    if (!organisation) {
-      throw new NotFoundError("Organization not found");
-    }
-
-    return organisation.toJSON ? organisation.toJSON() : organisation;
   }
 
   async getAllOrganisations(userId) {
-    const userOrganisations =
-      await this.organisationRepository.findAllForUser(userId);
+    return this._readThroughCache(`user:${userId}:organisations`, async () => {
+      const userOrganisations =
+        await this.organisationRepository.findAllForUser(userId);
 
-    return userOrganisations.map((org) => ({
-      orgId: org.orgId,
-      orgName: org.orgName,
-      description: org.description,
-      createdBy: org.createdBy,
-    }));
+      return userOrganisations.map((org) => ({
+        orgId: org.orgId,
+        orgName: org.orgName,
+        description: org.description,
+        createdBy: org.createdBy,
+      }));
+    });
   }
 
   async createOrganisation(userId, { orgName, description }) {
