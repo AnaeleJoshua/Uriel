@@ -1,5 +1,5 @@
 const { ORG_ROLES } = require("../../shared/constants/roles");
-const { NotFoundError } = require("../../shared/errors");
+const { AppError, ForbiddenError, NotFoundError } = require("../../shared/errors");
 const withTransaction = require("../../shared/utils/withTransaction");
 const ORGANISATION_EVENTS = require("./organisation.events");
 
@@ -117,6 +117,65 @@ class OrganisationService {
       description: newOrg.description,
       createdBy: newOrg.createdBy,
     };
+  }
+
+  async transferOwnership(orgId, currentOwnerId, newOwnerId) {
+    if (!newOwnerId) {
+      throw new AppError("newOwnerId is required", 400);
+    }
+    if (String(currentOwnerId) === String(newOwnerId)) {
+      throw new AppError("You are already the owner of this organisation", 400);
+    }
+
+    const updated = await withTransaction(this.sequelize, async (transaction) => {
+      const organisation = await this.organisationRepository.findByOrgId(orgId, {
+        transaction,
+      });
+      if (!organisation) {
+        throw new NotFoundError("Organization not found");
+      }
+
+      if (String(organisation.ownerId) !== String(currentOwnerId)) {
+        throw new ForbiddenError("Only the organisation owner can transfer ownership");
+      }
+
+      const targetMembership = await this.membershipRepository.findMembership(
+        newOwnerId,
+        orgId,
+        { transaction },
+      );
+      if (!targetMembership) {
+        throw new NotFoundError("Target user is not a member of this organization");
+      }
+
+      await this.membershipRepository.updateRole(
+        currentOwnerId,
+        orgId,
+        ORG_ROLES.ADMIN,
+        { transaction },
+      );
+      await this.membershipRepository.updateRole(
+        newOwnerId,
+        orgId,
+        ORG_ROLES.OWNER,
+        { transaction },
+      );
+      await this.organisationRepository.updateOwner(orgId, newOwnerId, {
+        transaction,
+      });
+
+      return {
+        orgId,
+        previousOwnerId: currentOwnerId,
+        ownerId: newOwnerId,
+      };
+    });
+
+    if (this.eventBus) {
+      this.eventBus.emit(ORGANISATION_EVENTS.OWNERSHIP_TRANSFERRED, updated);
+    }
+
+    return updated;
   }
 }
 

@@ -142,6 +142,15 @@ function registerAuthListeners({
       resourceId: userId ?? null,
     });
   });
+
+  eventBus.on(AUTH_EVENTS.USER_LOGGED_OUT_ALL, async ({ userId }) => {
+    await enqueueAuditLog(resolveQueueManager(), {
+      actorId: userId ?? null,
+      action: AUTH_EVENTS.USER_LOGGED_OUT_ALL,
+      resourceType: "user",
+      resourceId: userId ?? null,
+    });
+  });
 }
 
 module.exports = { registerAuthListeners };

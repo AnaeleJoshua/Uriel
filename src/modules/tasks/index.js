@@ -14,6 +14,8 @@ function createTaskModule({
   isAuthenticated,
   projectRepository,
   userRepository,
+  membershipRepository,
+  projectMemberRepository,
   taskRepository,
   taskAssignmentRepository,
   queueManager,
@@ -29,6 +31,8 @@ function createTaskModule({
     taskAssignmentRepository: assignmentRepository,
     projectRepository,
     userRepository,
+    membershipRepository,
+    projectMemberRepository,
     sequelize,
     eventBus,
   });

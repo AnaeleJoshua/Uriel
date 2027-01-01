@@ -7,15 +7,29 @@ const {
   updateProjectSchema,
   organisationParamsSchema,
   projectParamsSchema,
+  projectMemberParamsSchema,
+  addProjectMemberSchema,
+  updateProjectMemberRoleSchema,
 } = require("./project.validation");
 
 function createProjectRoutes(
   projectController,
-  { isAuthenticated = defaultIsAuthenticated, authorize } = {},
+  {
+    isAuthenticated = defaultIsAuthenticated,
+    authorize,
+    projectAccess,
+    projectMemberController,
+  } = {},
 ) {
   const router = express.Router();
   const requireOrgMember = authorize ? [authorize.requireOrgMember] : [];
   const requireOrgManagement = authorize ? [authorize(ORG_MANAGEMENT)] : [];
+  const requireProjectMember = projectAccess
+    ? [projectAccess.member]
+    : requireOrgMember;
+  const requireProjectManager = projectAccess
+    ? [projectAccess.manager]
+    : requireOrgManagement;
 
   router.post("/:organisationId", [
     isAuthenticated.check,
@@ -27,7 +41,7 @@ function createProjectRoutes(
   router.put("/:organisationId/:projectId", [
     isAuthenticated.check,
     validate(projectParamsSchema, "params", 400),
-    ...requireOrgMember,
+    ...requireProjectMember,
     validate(updateProjectSchema, "body", 400),
     projectController.updateProject,
   ]);
@@ -49,10 +63,40 @@ function createProjectRoutes(
     ...requireOrgManagement,
     projectController.deleteProject,
   ]);
+
+  if (projectMemberController) {
+    router.get("/:organisationId/:projectId/members", [
+      isAuthenticated.check,
+      validate(projectParamsSchema, "params", 400),
+      ...requireProjectMember,
+      projectMemberController.listMembers,
+    ]);
+    router.post("/:organisationId/:projectId/members", [
+      isAuthenticated.check,
+      validate(projectParamsSchema, "params", 400),
+      ...requireProjectManager,
+      validate(addProjectMemberSchema, "body", 400),
+      projectMemberController.addMember,
+    ]);
+    router.patch("/:organisationId/:projectId/members/:userId", [
+      isAuthenticated.check,
+      validate(projectMemberParamsSchema, "params", 400),
+      ...requireProjectManager,
+      validate(updateProjectMemberRoleSchema, "body", 400),
+      projectMemberController.updateMemberRole,
+    ]);
+    router.delete("/:organisationId/:projectId/members/:userId", [
+      isAuthenticated.check,
+      validate(projectMemberParamsSchema, "params", 400),
+      ...requireProjectManager,
+      projectMemberController.removeMember,
+    ]);
+  }
+
   router.get("/:organisationId/:projectId", [
     isAuthenticated.check,
     validate(projectParamsSchema, "params", 400),
-    ...requireOrgMember,
+    ...requireProjectMember,
     projectController.getProjectById,
   ]);
   router.get("/", [isAuthenticated.check, projectController.getAllProjects]);

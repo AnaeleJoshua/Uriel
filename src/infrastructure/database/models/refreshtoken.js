@@ -29,8 +29,20 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.TEXT,
         allowNull: false,
       },
+      familyId: {
+        type: DataTypes.STRING(30),
+        allowNull: true,
+      },
       deviceInfo: {
         type: DataTypes.STRING(255),
+        allowNull: true,
+      },
+      ipAddress: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+      },
+      lastUsedAt: {
+        type: DataTypes.DATE,
         allowNull: true,
       },
       expiresAt: {

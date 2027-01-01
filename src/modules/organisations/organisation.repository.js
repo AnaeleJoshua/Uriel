@@ -18,6 +18,14 @@ class OrganisationRepository extends BaseRepository {
     });
   }
 
+  async updateOwner(orgId, ownerId, options = {}) {
+    const [updatedRows] = await this.model.update(
+      { ownerId },
+      { where: { orgId }, ...options },
+    );
+    return updatedRows;
+  }
+
   async deleteByOrgId(orgId, options = {}) {
     return this.model.destroy({
       where: { orgId },

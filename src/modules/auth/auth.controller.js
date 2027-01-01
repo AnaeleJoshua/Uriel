@@ -29,6 +29,9 @@ class AuthController {
     this.register = asyncHandler(this.register.bind(this));
     this.login = asyncHandler(this.login.bind(this));
     this.logout = asyncHandler(this.logout.bind(this));
+    this.logoutAll = asyncHandler(this.logoutAll.bind(this));
+    this.listSessions = asyncHandler(this.listSessions.bind(this));
+    this.revokeSession = asyncHandler(this.revokeSession.bind(this));
     this.refresh = asyncHandler(this.refresh.bind(this));
     this.confirmEmail = asyncHandler(this.confirmEmail.bind(this));
     this.requestPasswordReset = asyncHandler(
@@ -62,11 +65,23 @@ class AuthController {
     });
   }
 
+  extractClientMeta(req) {
+    const userAgent =
+      typeof req.get === "function"
+        ? req.get("user-agent")
+        : req.headers?.["user-agent"];
+    return {
+      deviceInfo: userAgent ? String(userAgent).slice(0, 255) : null,
+      ipAddress: req.ip ? String(req.ip).slice(0, 64) : null,
+    };
+  }
+
   async register(req, res) {
     const hostUrl = this.resolveHostUrl(req);
     const { accessToken, refreshToken, user } = await this.authService.register(
       req.body,
       hostUrl,
+      this.extractClientMeta(req),
     );
 
     this.setRefreshCookie(res, refreshToken);
@@ -84,6 +99,7 @@ class AuthController {
   async login(req, res) {
     const { accessToken, refreshToken, user } = await this.authService.login(
       req.body,
+      this.extractClientMeta(req),
     );
 
     this.setRefreshCookie(res, refreshToken);
@@ -113,10 +129,45 @@ class AuthController {
     });
   }
 
+  async logoutAll(req, res) {
+    await this.authService.logoutAll({
+      userId: req.user?.userId,
+      accessToken: req.user?.accessToken,
+    });
+
+    this.clearRefreshCookie(res);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Logged out from all devices",
+    });
+  }
+
+  async listSessions(req, res) {
+    const sessions = await this.tokenService.listSessions(req.user.userId);
+    return res.status(200).json({
+      status: "success",
+      data: sessions,
+    });
+  }
+
+  async revokeSession(req, res) {
+    await this.tokenService.revokeSession(
+      req.user.userId,
+      req.params.sessionId,
+    );
+    return res.status(200).json({
+      status: "success",
+      message: "Session revoked successfully",
+    });
+  }
+
   async refresh(req, res) {
     const tokenFromCookie = req.cookies?.["refresh-token"] || null;
-    const { accessToken, refreshToken } =
-      await this.tokenService.refreshToken(tokenFromCookie);
+    const { accessToken, refreshToken } = await this.tokenService.refreshToken(
+      tokenFromCookie,
+      this.extractClientMeta(req),
+    );
 
     this.setRefreshCookie(res, refreshToken);
 

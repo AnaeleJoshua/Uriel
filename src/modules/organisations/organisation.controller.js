@@ -9,6 +9,7 @@ class OrganisationController {
     );
     this.getAllOrganisation = asyncHandler(this.getAllOrganisation.bind(this));
     this.newOrganisation = asyncHandler(this.newOrganisation.bind(this));
+    this.transferOwnership = asyncHandler(this.transferOwnership.bind(this));
   }
 
   async getOrganisationById(req, res) {
@@ -33,6 +34,19 @@ class OrganisationController {
     return res.status(201).json({
       status: "success",
       message: "Organization created successfully",
+      data,
+    });
+  }
+
+  async transferOwnership(req, res) {
+    const data = await this.organisationService.transferOwnership(
+      req.params.orgId,
+      req.user.userId,
+      req.body.newOwnerId,
+    );
+    return res.status(200).json({
+      status: "success",
+      message: "Ownership transferred successfully",
       data,
     });
   }

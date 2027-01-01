@@ -18,35 +18,60 @@ function registerOrganisationListeners({
   const resolveIo = () => io || (typeof getIo === "function" ? getIo() : null);
 
   for (const event of Object.values(ORGANISATION_EVENTS)) {
-    eventBus.on(event, async ({ orgId, ownerId } = {}) => {
+    eventBus.on(event, async ({ orgId, ownerId, previousOwnerId } = {}) => {
       if (cache) {
         try {
-          if (orgId) await cache.del(`org:${orgId}`);
-          if (ownerId) {
-            await cache.del(`user:${ownerId}:organisations`);
-            await cache.del(`user:${ownerId}`);
+          if (orgId) {
+            await cache.del(`org:${orgId}`);
+            await cache.del(`org:${orgId}:members`);
+          }
+          for (const uid of [ownerId, previousOwnerId].filter(Boolean)) {
+            await cache.del(`user:${uid}:organisations`);
+            await cache.del(`user:${uid}:permissions`);
+            await cache.del(`user:${uid}`);
           }
         } catch (err) {
           logger.warn(
-            { orgId, ownerId, err: { name: err.name, message: err.message } },
+            {
+              orgId,
+              ownerId,
+              previousOwnerId,
+              err: { name: err.name, message: err.message },
+            },
             "Failed to invalidate organisation cache",
           );
         }
       }
 
       const activeIo = resolveIo();
-      if (activeIo && ownerId) {
-        activeIo.to(`user:${ownerId}`).emit(event, { orgId, ownerId });
+      if (activeIo) {
+        if (ownerId) {
+          activeIo.to(`user:${ownerId}`).emit(event, {
+            orgId,
+            ownerId,
+            ...(previousOwnerId ? { previousOwnerId } : {}),
+          });
+        }
+        if (previousOwnerId && orgId) {
+          activeIo.of("/org").to(`org:${orgId}`).emit(event, {
+            orgId,
+            ownerId,
+            previousOwnerId,
+          });
+        }
       }
 
       const qm = resolveQueueManager();
       if (qm?.isEnabled()) {
         await qm.enqueue(QUEUES.AUDIT, "record-audit-log", {
-          actorId: ownerId ?? null,
+          actorId: previousOwnerId ?? ownerId ?? null,
           orgId: orgId ?? null,
           action: event,
           resourceType: "organisation",
           resourceId: orgId ?? null,
+          ...(previousOwnerId
+            ? { changes: { previousOwnerId, newOwnerId: ownerId } }
+            : {}),
         });
       }
     });

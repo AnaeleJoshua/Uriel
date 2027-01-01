@@ -2,11 +2,14 @@ const { getRedis } = require("../config/redis");
 const defaultLogger = require("../config/logger");
 
 const PRESENCE_KEY = "presence:online";
+const PRESENCE_SOCKETS_PREFIX = "presence:sockets:";
 const PRESENCE_TTL_MS = 5 * 60 * 1000;
 
 /**
- * Redis-backed online presence tracker with graceful degradation when Redis
- * is disconnected.
+ * Redis-backed multi-connection online presence tracker with graceful
+ * degradation when Redis is disconnected.
+ * Tracks individual socket IDs per user so disconnecting one tab/device does
+ * not mark the user offline while other connections remain active.
  */
 function createPresenceTracker({
   getClient = getRedis,
@@ -14,6 +17,8 @@ function createPresenceTracker({
   ttlMs = PRESENCE_TTL_MS,
   now = () => Date.now(),
 } = {}) {
+  const ttlSeconds = Math.max(1, Math.ceil(ttlMs / 1000));
+
   function getOpenClient() {
     const client = getClient();
     if (!client || client.isOpen === false) {
@@ -22,36 +27,77 @@ function createPresenceTracker({
     return client;
   }
 
-  async function setOnline(userId) {
-    if (!userId) return;
+  function socketsKey(userId) {
+    return `${PRESENCE_SOCKETS_PREFIX}${userId}`;
+  }
+
+  async function setOnline(userId, socketId) {
+    if (!userId) return { wentOnline: false, activeConnections: 0 };
     const redis = getOpenClient();
-    if (!redis) return;
+    if (!redis) return { wentOnline: false, activeConnections: 0 };
     try {
+      let activeConnections = 1;
+      let wentOnline = false;
+      if (socketId && typeof redis.sAdd === "function") {
+        const key = socketsKey(userId);
+        const before =
+          typeof redis.sCard === "function" ? await redis.sCard(key) : 0;
+        await redis.sAdd(key, String(socketId));
+        if (typeof redis.expire === "function") {
+          await redis.expire(key, ttlSeconds);
+        }
+        activeConnections =
+          typeof redis.sCard === "function" ? await redis.sCard(key) : before + 1;
+        wentOnline = before === 0;
+      } else {
+        const existing =
+          typeof redis.hGet === "function"
+            ? await redis.hGet(PRESENCE_KEY, userId)
+            : null;
+        wentOnline = !existing || now() - Number(existing) > ttlMs;
+      }
       await redis.hSet(PRESENCE_KEY, userId, String(now()));
+      return { wentOnline, activeConnections };
     } catch (err) {
       logger.warn(
         { userId, err: { name: err.name, message: err.message } },
         "[Presence] Failed to set user online",
       );
+      return { wentOnline: false, activeConnections: 0 };
     }
   }
 
-  async function setOffline(userId) {
-    if (!userId) return;
+  async function setOffline(userId, socketId) {
+    if (!userId) return { wentOffline: false, activeConnections: 0 };
     const redis = getOpenClient();
-    if (!redis) return;
+    if (!redis) return { wentOffline: false, activeConnections: 0 };
     try {
+      if (socketId && typeof redis.sRem === "function") {
+        const key = socketsKey(userId);
+        await redis.sRem(key, String(socketId));
+        const remaining =
+          typeof redis.sCard === "function" ? await redis.sCard(key) : 0;
+        if (remaining > 0) {
+          await redis.hSet(PRESENCE_KEY, userId, String(now()));
+          return { wentOffline: false, activeConnections: remaining };
+        }
+        if (typeof redis.del === "function") {
+          await redis.del(key);
+        }
+      }
       await redis.hDel(PRESENCE_KEY, userId);
+      return { wentOffline: true, activeConnections: 0 };
     } catch (err) {
       logger.warn(
         { userId, err: { name: err.name, message: err.message } },
         "[Presence] Failed to set user offline",
       );
+      return { wentOffline: false, activeConnections: 0 };
     }
   }
 
-  async function heartbeat(userId) {
-    return setOnline(userId);
+  async function heartbeat(userId, socketId) {
+    return setOnline(userId, socketId);
   }
 
   async function isOnline(userId) {
@@ -93,6 +139,7 @@ function createPresenceTracker({
 
   return {
     PRESENCE_KEY,
+    PRESENCE_SOCKETS_PREFIX,
     setOnline,
     setOffline,
     heartbeat,

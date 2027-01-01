@@ -29,7 +29,10 @@ class TaskController {
   }
 
   async getTaskById(req, res) {
-    const task = await this.taskService.getTaskById(req.params.taskId);
+    const task = await this.taskService.getTaskById(
+      req.params.taskId,
+      req.user.userId,
+    );
     return res.status(200).json({ status: "success", data: task });
   }
 
@@ -37,12 +40,17 @@ class TaskController {
     const tasks = await this.taskService.listProjectTasks(
       req.params.projectId,
       req.query,
+      req.user.userId,
     );
     return res.status(200).json({ status: "success", data: tasks });
   }
 
   async updateTask(req, res) {
-    const task = await this.taskService.updateTask(req.params.taskId, req.body);
+    const task = await this.taskService.updateTask(
+      req.params.taskId,
+      req.body,
+      req.user.userId,
+    );
     return res.status(200).json({
       status: "success",
       message: "Task updated successfully",
@@ -54,6 +62,7 @@ class TaskController {
     const task = await this.taskService.updateTaskStatus(
       req.params.taskId,
       req.body.status,
+      req.user.userId,
     );
     return res.status(200).json({
       status: "success",
@@ -66,6 +75,7 @@ class TaskController {
     const assignment = await this.taskService.assignTask(
       req.params.taskId,
       req.body.userId,
+      req.user.userId,
     );
     return res.status(201).json({
       status: "success",
@@ -75,7 +85,11 @@ class TaskController {
   }
 
   async unassignTask(req, res) {
-    await this.taskService.unassignTask(req.params.taskId, req.body.userId);
+    await this.taskService.unassignTask(
+      req.params.taskId,
+      req.body.userId,
+      req.user.userId,
+    );
     return res.status(200).json({
       status: "success",
       message: "User unassigned from task successfully",
@@ -85,12 +99,13 @@ class TaskController {
   async listTaskAssignees(req, res) {
     const assignees = await this.taskService.listTaskAssignees(
       req.params.taskId,
+      req.user.userId,
     );
     return res.status(200).json({ status: "success", data: assignees });
   }
 
   async deleteTask(req, res) {
-    await this.taskService.deleteTask(req.params.taskId);
+    await this.taskService.deleteTask(req.params.taskId, req.user.userId);
     return res.status(204).send();
   }
 }

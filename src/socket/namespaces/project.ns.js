@@ -1,8 +1,15 @@
 const defaultLogger = require("../../config/logger");
+const { ORG_MANAGEMENT } = require("../../shared/constants/roles");
 
 function registerProjectNamespace(
   io,
-  { socketAuth, projectMemberRepository, logger = defaultLogger } = {},
+  {
+    socketAuth,
+    projectMemberRepository,
+    projectRepository,
+    membershipRepository,
+    logger = defaultLogger,
+  } = {},
 ) {
   const projectNs = io.of("/project");
   if (socketAuth) {
@@ -29,10 +36,27 @@ function registerProjectNamespace(
             isActive: true,
           });
           if (!member) {
-            if (typeof ack === "function") {
-              ack({ ok: false, error: "Not a member of this project" });
+            let allowedViaOrgAdmin = false;
+            if (projectRepository && membershipRepository) {
+              const project = await projectRepository.findById(projectId, {
+                attributes: ["projectId", "organisationId"],
+              });
+              if (project?.organisationId) {
+                const orgMembership = await membershipRepository.findMembership(
+                  userId,
+                  project.organisationId,
+                );
+                allowedViaOrgAdmin =
+                  Boolean(orgMembership) &&
+                  ORG_MANAGEMENT.includes(orgMembership.role);
+              }
             }
-            return;
+            if (!allowedViaOrgAdmin) {
+              if (typeof ack === "function") {
+                ack({ ok: false, error: "Not a member of this project" });
+              }
+              return;
+            }
           }
         } catch (err) {
           logger.error(

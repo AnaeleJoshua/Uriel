@@ -4,25 +4,34 @@ const assert = require("node:assert/strict");
 const TaskService = require("../task.service");
 const { TASK_STATUS } = require("../task.constants");
 const TASK_EVENTS = require("../task.events");
-const { AppError, NotFoundError } = require("../../../shared/errors");
+const {
+  AppError,
+  ForbiddenError,
+  NotFoundError,
+} = require("../../../shared/errors");
 
 function createMockSequelize() {
-  const tx = {
-    finished: false,
-    committed: false,
-    rolledBack: false,
-    async commit() {
-      this.committed = true;
-      this.finished = true;
-    },
-    async rollback() {
-      this.rolledBack = true;
-      this.finished = true;
-    },
-  };
+  const transactions = [];
   return {
-    tx,
+    get tx() {
+      return transactions[transactions.length - 1];
+    },
+    transactions,
     async transaction() {
+      const tx = {
+        finished: false,
+        committed: false,
+        rolledBack: false,
+        async commit() {
+          this.committed = true;
+          this.finished = true;
+        },
+        async rollback() {
+          this.rolledBack = true;
+          this.finished = true;
+        },
+      };
+      transactions.push(tx);
       return tx;
     },
   };
@@ -87,7 +96,10 @@ describe("TaskService (src/modules/tasks)", () => {
         updateByTaskId: async (id, data) => ({ ...existingTask, ...data }),
       },
       taskAssignmentRepository: {},
-      projectRepository: {},
+      projectRepository: {
+        findById: async (id) =>
+          id === "proj_1" ? { projectId: "proj_1", organisationId: "org_1" } : null,
+      },
       userRepository: {},
       sequelize,
       eventBus: { emit: (event, payload) => emitted.push({ event, payload }) },
@@ -127,7 +139,10 @@ describe("TaskService (src/modules/tasks)", () => {
           return 1;
         },
       },
-      projectRepository: {},
+      projectRepository: {
+        findById: async (id) =>
+          id === "proj_1" ? { projectId: "proj_1", organisationId: "org_1" } : null,
+      },
       sequelize,
       eventBus: { emit: (event, payload) => emitted.push({ event, payload }) },
     });
@@ -160,7 +175,8 @@ describe("TaskService (src/modules/tasks)", () => {
         findByProject: async (projectId, { status }) => [
           { taskId: "task_1", projectId, status: status || TASK_STATUS.TODO },
         ],
-        findByTaskId: async (id) => (id === "task_1" ? { taskId: id } : null),
+        findByTaskId: async (id) =>
+          id === "task_1" ? { taskId: id, projectId: "proj_1" } : null,
       },
       taskAssignmentRepository: {},
       userRepository: {},
@@ -193,7 +209,10 @@ describe("TaskService (src/modules/tasks)", () => {
         deleteByTaskId: async () => 1,
       },
       taskAssignmentRepository: {},
-      projectRepository: {},
+      projectRepository: {
+        findById: async (id) =>
+          id === "proj_1" ? { projectId: "proj_1", organisationId: "org_1" } : null,
+      },
       userRepository: {},
       sequelize,
       eventBus: { emit: (event, payload) => emitted.push({ event, payload }) },
@@ -207,5 +226,76 @@ describe("TaskService (src/modules/tasks)", () => {
     });
 
     await assert.rejects(() => service.deleteTask("missing"), NotFoundError);
+  });
+
+  it("enforces org membership and hybrid project RBAC on task operations and assignees (5A.1 & 5B.3)", async () => {
+    const project = { projectId: "proj_1", organisationId: "org_1" };
+    const task = { taskId: "task_1", projectId: "proj_1", status: TASK_STATUS.TODO };
+    const orgRoles = {
+      u_owner: "owner",
+      u_member_in_proj: "user",
+      u_member_no_proj: "user",
+    };
+
+    const service = new TaskService({
+      projectRepository: {
+        findById: async (id) => (id === "proj_1" ? project : null),
+      },
+      taskRepository: {
+        findByTaskId: async (id) => (id === "task_1" ? task : null),
+        findByProject: async () => [task],
+        create: async (data) => ({ taskId: "task_new", ...data }),
+      },
+      userRepository: {
+        findOne: async ({ userId }) => ({ userId }),
+      },
+      membershipRepository: {
+        findMembership: async (userId, orgId) =>
+          orgId === "org_1" && orgRoles[userId]
+            ? { userId, orgId, role: orgRoles[userId] }
+            : null,
+      },
+      projectMemberRepository: {
+        findActiveMembership: async (_pid, userId) =>
+          userId === "u_member_in_proj"
+            ? { projectId: "proj_1", userId, role: "member", isActive: true }
+            : null,
+      },
+      taskAssignmentRepository: {
+        findAssignment: async () => null,
+        assignUser: async (taskId, userId) => ({ taskId, userId }),
+      },
+      sequelize: createMockSequelize(),
+    });
+
+    // Outsider (not in org_1) blocked
+    await assert.rejects(
+      () => service.getTaskById("task_1", "u_outsider"),
+      ForbiddenError,
+    );
+    await assert.rejects(
+      () => service.listProjectTasks("proj_1", {}, "u_outsider"),
+      ForbiddenError,
+    );
+
+    // Org member NOT in project blocked under hybrid RBAC
+    await assert.rejects(
+      () => service.getTaskById("task_1", "u_member_no_proj"),
+      ForbiddenError,
+    );
+
+    // Active project member & org owner allowed
+    assert.equal((await service.getTaskById("task_1", "u_member_in_proj")).taskId, "task_1");
+    assert.equal((await service.getTaskById("task_1", "u_owner")).taskId, "task_1");
+
+    // Cannot assign user from another organisation
+    await assert.rejects(
+      () => service.assignTask("task_1", "u_outsider", "u_owner"),
+      (err) => err instanceof AppError && err.statusCode === 400,
+    );
+
+    // Can assign user from same organisation
+    const assigned = await service.assignTask("task_1", "u_member_in_proj", "u_owner");
+    assert.equal(assigned.userId, "u_member_in_proj");
   });
 });

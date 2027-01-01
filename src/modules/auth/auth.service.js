@@ -20,6 +20,7 @@ class AuthService {
     userRepository,
     organisationRepository,
     membershipRepository,
+    refreshTokenRepository,
     sequelize,
     eventBus,
     redisClient,
@@ -40,6 +41,7 @@ class AuthService {
     this.userRepository = userRepository;
     this.organisationRepository = organisationRepository;
     this.membershipRepository = membershipRepository;
+    this.refreshTokenRepository = refreshTokenRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
     this.emailProvider = emailProvider;
@@ -50,11 +52,13 @@ class AuthService {
       authTokenService ||
       new AuthTokenService({
         userRepository,
+        refreshTokenRepository,
         redisClient,
         logger,
         isProduction,
         getRefreshSecret,
         tokenService,
+        idGenerator,
       });
 
     this.emailConfirmationService =
@@ -68,13 +72,14 @@ class AuthService {
       passwordResetService ||
       new PasswordResetService({
         userRepository,
+        refreshTokenRepository,
         eventBus,
         tokenService,
         passwordHasher,
       });
   }
 
-  async register(payload, hostUrl) {
+  async register(payload, hostUrl, meta = {}) {
     if (!this.organisationRepository || !this.membershipRepository) {
       throw new Error(
         "AuthService requires organisationRepository and membershipRepository for registration",
@@ -136,10 +141,20 @@ class AuthService {
           user.userId,
         );
 
-        await user.update(
-          { refreshToken: tokens.refreshTokenHash },
-          { transaction },
-        );
+        if (this.authTokenService.usesMultiDeviceSessions()) {
+          await this.authTokenService.persistRefreshToken({
+            userId: user.userId,
+            refreshTokenHash: tokens.refreshTokenHash,
+            deviceInfo: meta.deviceInfo,
+            ipAddress: meta.ipAddress,
+            transaction,
+          });
+        } else {
+          await user.update(
+            { refreshToken: tokens.refreshTokenHash },
+            { transaction },
+          );
+        }
 
         return {
           newUser: user,
@@ -176,7 +191,7 @@ class AuthService {
     };
   }
 
-  async login({ email: rawEmail, password }) {
+  async login({ email: rawEmail, password }, meta = {}) {
     const email = rawEmail ? rawEmail.trim().toLowerCase() : null;
     if (!email || !password) {
       throw new AppError("Email and password are required", 400);
@@ -198,8 +213,17 @@ class AuthService {
     const { accessToken, refreshToken, refreshTokenHash } =
       this.authTokenService.issueTokenPair(user.email, user.userId);
 
-    user.refreshToken = refreshTokenHash;
-    await user.save();
+    if (this.authTokenService.usesMultiDeviceSessions()) {
+      await this.authTokenService.persistRefreshToken({
+        userId: user.userId,
+        refreshTokenHash,
+        deviceInfo: meta.deviceInfo,
+        ipAddress: meta.ipAddress,
+      });
+    } else {
+      user.refreshToken = refreshTokenHash;
+      await user.save();
+    }
 
     return {
       accessToken,
@@ -230,8 +254,21 @@ class AuthService {
     }
   }
 
-  refreshToken(tokenFromCookie) {
-    return this.authTokenService.refreshToken(tokenFromCookie);
+  async logoutAll({ userId, accessToken }) {
+    if (!userId || !accessToken) {
+      throw new UnauthorizedError("Authentication required");
+    }
+
+    await this.authTokenService.revokeAccessToken({ userId, accessToken });
+    await this.authTokenService.revokeAllSessions(userId);
+
+    if (this.eventBus) {
+      this.eventBus.emit(AUTH_EVENTS.USER_LOGGED_OUT_ALL, { userId });
+    }
+  }
+
+  refreshToken(tokenFromCookie, meta = {}) {
+    return this.authTokenService.refreshToken(tokenFromCookie, meta);
   }
 
   confirmEmail(token) {

@@ -9,7 +9,12 @@ const orgParamsSchema = Joi.object({
   orgId: Joi.string().trim().min(1).required(),
 }).unknown(false);
 
+const transferOwnershipSchema = Joi.object({
+  newOwnerId: Joi.string().trim().min(1).required(),
+}).unknown(false);
+
 module.exports = {
   createOrganisationSchema,
   orgParamsSchema,
+  transferOwnershipSchema,
 };
