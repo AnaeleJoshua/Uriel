@@ -7,6 +7,7 @@ const {
   loginSchema,
   resetPasswordRequestSchema,
   confirmPasswordResetSchema,
+  confirmEmailQuerySchema,
 } = require("./auth.validation");
 
 function createAuthRoutes(
@@ -41,7 +42,12 @@ function createAuthRoutes(
     validate(confirmPasswordResetSchema, "body", 400),
     authController.confirmPasswordReset,
   );
-  router.get("/confirm-email", authController.confirmEmail);
+  router.get(
+    "/confirm-email",
+    authLimiter,
+    validate(confirmEmailQuerySchema, "query", 400),
+    authController.confirmEmail,
+  );
 
   return router;
 }

@@ -15,6 +15,10 @@ function createMembershipModule({
   organisationRepository,
   userRepository,
   membershipRepository,
+  queueManager,
+  getQueueManager,
+  io,
+  getIo,
 }) {
   const repository = membershipRepository || new MembershipRepository(models);
   const authorize = createAuthorize(repository);
@@ -38,7 +42,15 @@ function createMembershipModule({
     repository,
     authorize,
     registerListeners: () =>
-      registerMembershipListeners({ eventBus, cache, logger }),
+      registerMembershipListeners({
+        eventBus,
+        cache,
+        logger,
+        queueManager,
+        getQueueManager,
+        io,
+        getIo,
+      }),
   };
 }
 

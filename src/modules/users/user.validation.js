@@ -8,6 +8,11 @@ const updateUserSchema = Joi.object({
   .min(1)
   .unknown(false);
 
+const userParamsSchema = Joi.object({
+  id: Joi.string().trim().min(1).required(),
+}).unknown(false);
+
 module.exports = {
   updateUserSchema,
+  userParamsSchema,
 };

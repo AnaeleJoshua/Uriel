@@ -27,14 +27,28 @@ let baseUrl;
 const originals = {
   findMembership: db.UserOrganisation.findOne,
   destroyMembership: db.UserOrganisation.destroy,
+  createMembership: db.UserOrganisation.create,
   findOrg: db.Organisation.findOne,
+  findAllOrgs: db.Organisation.findAll,
+  createOrg: db.Organisation.create,
   findUser: db.User.findOne,
   findUserByPk: db.User.findByPk,
+  updateUser: db.User.update,
   findProject: db.Project.findOne,
+  findAllProjects: db.Project.findAll,
   createProject: db.Project.create,
+  updateProject: db.Project.update,
+  destroyProject: db.Project.destroy,
   createProjectMember: db.ProjectMember.create,
   findTask: db.Task.findOne,
+  findAllTasks: db.Task.findAll,
   createTask: db.Task.create,
+  updateTask: db.Task.update,
+  destroyTask: db.Task.destroy,
+  findTaskAssignment: db.TaskAssignment.findOne,
+  createTaskAssignment: db.TaskAssignment.create,
+  destroyTaskAssignment: db.TaskAssignment.destroy,
+  findAllTaskAssignments: db.TaskAssignment.findAll,
   sequelizeTransaction: db.sequelize.transaction,
   uploadStream: cloudinary.uploader.upload_stream,
 };
@@ -56,14 +70,28 @@ after(async () => {
 afterEach(() => {
   db.UserOrganisation.findOne = originals.findMembership;
   db.UserOrganisation.destroy = originals.destroyMembership;
+  db.UserOrganisation.create = originals.createMembership;
   db.Organisation.findOne = originals.findOrg;
+  db.Organisation.findAll = originals.findAllOrgs;
+  db.Organisation.create = originals.createOrg;
   db.User.findOne = originals.findUser;
   db.User.findByPk = originals.findUserByPk;
+  db.User.update = originals.updateUser;
   db.Project.findOne = originals.findProject;
+  db.Project.findAll = originals.findAllProjects;
   db.Project.create = originals.createProject;
+  db.Project.update = originals.updateProject;
+  db.Project.destroy = originals.destroyProject;
   db.ProjectMember.create = originals.createProjectMember;
   db.Task.findOne = originals.findTask;
+  db.Task.findAll = originals.findAllTasks;
   db.Task.create = originals.createTask;
+  db.Task.update = originals.updateTask;
+  db.Task.destroy = originals.destroyTask;
+  db.TaskAssignment.findOne = originals.findTaskAssignment;
+  db.TaskAssignment.create = originals.createTaskAssignment;
+  db.TaskAssignment.destroy = originals.destroyTaskAssignment;
+  db.TaskAssignment.findAll = originals.findAllTaskAssignments;
   db.sequelize.transaction = originals.sequelizeTransaction;
   cloudinary.uploader.upload_stream = originals.uploadStream;
 });
@@ -378,7 +406,36 @@ describe("Phase 2.4: Projects routes mounted via createApp()", () => {
     assert.equal(res.status, 401);
   });
 
+  it("denies non-member access to org-scoped project routes", async () => {
+    db.UserOrganisation.findOne = async () => null;
+    const token = generateAccessToken("outsider@example.com", "user_out");
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    assert.equal(
+      (await fetch(`${baseUrl}/projects/org_1/proj_1`, { headers })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/projects/org_1`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ name: "Blocked" }),
+        })
+      ).status,
+      403,
+    );
+  });
+
   it("validates project creation payload and rejects unknown fields", async () => {
+    db.UserOrganisation.findOne = async () => ({
+      userId: "user_a",
+      orgId: "org_1",
+      role: "owner",
+    });
     const token = generateAccessToken("a@example.com", "user_a");
     const res = await fetch(`${baseUrl}/projects/org_1`, {
       method: "POST",
@@ -394,8 +451,13 @@ describe("Phase 2.4: Projects routes mounted via createApp()", () => {
     assert.ok(Array.isArray(body.errors));
   });
 
-  it("creates a project with owner membership and returns 404 when missing", async () => {
+  it("creates a project with owner membership and returns 404 when missing or cross-org", async () => {
     db.sequelize.transaction = mockSequelize.transaction;
+    db.UserOrganisation.findOne = async () => ({
+      userId: "user_a",
+      orgId: "org_1",
+      role: "owner",
+    });
     let createdMember = null;
     db.Project.create = async (data) => ({ projectId: "proj_1", ...data });
     db.ProjectMember.create = async (data) => {
@@ -427,6 +489,102 @@ describe("Phase 2.4: Projects routes mounted via createApp()", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(missingRes.status, 404);
+
+    // Cross-tenant protection: project belongs to org_2 while caller requests org_1
+    db.Project.findOne = async () => ({
+      projectId: "proj_other",
+      organisationId: "org_2",
+      name: "Other Org Project",
+    });
+    const crossOrgRes = await fetch(`${baseUrl}/projects/org_1/proj_other`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(crossOrgRes.status, 404);
+  });
+
+  it("enforces org management role on archive/unarchive/delete and supports update/list", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
+    const memberToken = generateAccessToken("m@example.com", "user_member");
+    const ownerToken = generateAccessToken("o@example.com", "user_owner");
+
+    db.UserOrganisation.findOne = async ({ where }) => ({
+      userId: where.userId,
+      orgId: where.orgId,
+      role: where.userId === "user_owner" ? "owner" : "user",
+    });
+
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/projects/org_1/proj_1/archive`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${memberToken}` },
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await fetch(`${baseUrl}/projects/org_1/proj_1`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${memberToken}` },
+        })
+      ).status,
+      403,
+    );
+
+    db.Organisation.findAll = async () => [{ orgId: "org_1" }];
+    db.Project.findOne = async () => ({
+      projectId: "proj_1",
+      organisationId: "org_1",
+      name: "Uriel API",
+      isArchived: false,
+    });
+    db.Project.findAll = async ({ where }) =>
+      where?.organisationId === "org_1"
+        ? [{ projectId: "proj_1", organisationId: "org_1", isArchived: false }]
+        : [];
+    db.Project.update = async (data) => [
+      1,
+      [{ projectId: "proj_1", organisationId: "org_1", ...data }],
+    ];
+    db.Project.destroy = async () => 1;
+
+    const ownerHeaders = {
+      Authorization: `Bearer ${ownerToken}`,
+      "Content-Type": "application/json",
+    };
+
+    const listRes = await fetch(`${baseUrl}/projects`, { headers: ownerHeaders });
+    assert.equal(listRes.status, 200);
+    assert.equal((await listRes.json()).length, 1);
+
+    const updateRes = await fetch(`${baseUrl}/projects/org_1/proj_1`, {
+      method: "PUT",
+      headers: ownerHeaders,
+      body: JSON.stringify({ name: "Uriel API v2" }),
+    });
+    assert.equal(updateRes.status, 200);
+    assert.equal((await updateRes.json()).name, "Uriel API v2");
+
+    const archiveRes = await fetch(`${baseUrl}/projects/org_1/proj_1/archive`, {
+      method: "PATCH",
+      headers: ownerHeaders,
+    });
+    assert.equal(archiveRes.status, 200);
+    assert.equal((await archiveRes.json()).isArchived, true);
+
+    const unarchiveRes = await fetch(
+      `${baseUrl}/projects/org_1/proj_1/unarchive`,
+      { method: "PATCH", headers: ownerHeaders },
+    );
+    assert.equal(unarchiveRes.status, 200);
+    assert.equal((await unarchiveRes.json()).isArchived, false);
+
+    const deleteRes = await fetch(`${baseUrl}/projects/org_1/proj_1`, {
+      method: "DELETE",
+      headers: ownerHeaders,
+    });
+    assert.equal(deleteRes.status, 204);
   });
 });
 
@@ -481,5 +639,182 @@ describe("Phase 2.5: Tasks routes mounted via createApp()", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(missingRes.status, 404);
+  });
+
+  it("supports task listing, update, status transition, assignment lifecycle, and deletion", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
+    db.Project.findOne = async () => ({ projectId: "proj_1" });
+    db.Task.findAll = async () => [
+      { taskId: "task_1", projectId: "proj_1", status: "todo" },
+    ];
+    db.Task.findOne = async () => ({
+      taskId: "task_1",
+      projectId: "proj_1",
+      title: "Original",
+      status: "todo",
+    });
+    db.Task.update = async (data) => [
+      1,
+      [{ taskId: "task_1", projectId: "proj_1", ...data }],
+    ];
+    db.Task.destroy = async () => 1;
+    db.User.findOne = async () => ({ userId: "user_b" });
+    db.TaskAssignment.findOne = async () => null;
+    db.TaskAssignment.create = async (data) => data;
+    db.TaskAssignment.destroy = async () => 1;
+    db.TaskAssignment.findAll = async () => [
+      { taskId: "task_1", user: { userId: "user_b", email: "b@example.com" } },
+    ];
+
+    const token = generateAccessToken("a@example.com", "user_a");
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const listRes = await fetch(`${baseUrl}/tasks/project/proj_1?status=todo`, {
+      headers,
+    });
+    assert.equal(listRes.status, 200);
+    assert.equal((await listRes.json()).data.length, 1);
+
+    const updateRes = await fetch(`${baseUrl}/tasks/task_1`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ title: "Updated title" }),
+    });
+    assert.equal(updateRes.status, 200);
+    assert.equal((await updateRes.json()).data.title, "Updated title");
+
+    const statusRes = await fetch(`${baseUrl}/tasks/task_1/status`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ status: "done" }),
+    });
+    assert.equal(statusRes.status, 200);
+    assert.equal((await statusRes.json()).data.status, "done");
+
+    const assignRes = await fetch(`${baseUrl}/tasks/task_1/assign`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ userId: "user_b" }),
+    });
+    assert.equal(assignRes.status, 201);
+
+    const assigneesRes = await fetch(`${baseUrl}/tasks/task_1/assignees`, {
+      headers,
+    });
+    assert.equal(assigneesRes.status, 200);
+    assert.equal((await assigneesRes.json()).data.length, 1);
+
+    const unassignRes = await fetch(`${baseUrl}/tasks/task_1/assign`, {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ userId: "user_b" }),
+    });
+    assert.equal(unassignRes.status, 200);
+
+    const deleteRes = await fetch(`${baseUrl}/tasks/task_1`, {
+      method: "DELETE",
+      headers,
+    });
+    assert.equal(deleteRes.status, 204);
+  });
+});
+
+describe("Phase 4: Additional Auth, Users & Organisations integration checks", () => {
+  it("validates GET /auth/confirm-email query token and POST /auth/login / reset-password payloads", async () => {
+    const missingTokenRes = await fetch(`${baseUrl}/auth/confirm-email`);
+    assert.equal(missingTokenRes.status, 400);
+
+    const badLoginRes = await fetch(`${baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email" }),
+    });
+    assert.equal(badLoginRes.status, 400);
+
+    db.User.findOne = async () => null;
+    const resetRes = await fetch(`${baseUrl}/auth/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "nobody@example.com" }),
+    });
+    assert.equal(resetRes.status, 200);
+  });
+
+  it("allows authenticated user to read and update own profile and rejects protected fields", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
+    db.User.findOne = async () => ({
+      userId: "user_a",
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "a@example.com",
+    });
+    db.Organisation.findAll = async () => [
+      { orgId: "org_1", orgName: "Analytical Engine" },
+    ];
+    db.User.update = async () => [1];
+
+    const token = generateAccessToken("a@example.com", "user_a");
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const getRes = await fetch(`${baseUrl}/users/user_a`, { headers });
+    const getBody = await getRes.json();
+    assert.equal(getRes.status, 200);
+    assert.equal(getBody.user.userId, "user_a");
+
+    const patchRes = await fetch(`${baseUrl}/users/update/user_a`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ firstName: "Augusta" }),
+    });
+    assert.equal(patchRes.status, 200);
+
+    const badPatchRes = await fetch(`${baseUrl}/users/update/user_a`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ isVerified: true }),
+    });
+    assert.ok(badPatchRes.status === 400 || badPatchRes.status === 422);
+  });
+
+  it("creates an organisation and rejects invalid payloads", async () => {
+    db.sequelize.transaction = mockSequelize.transaction;
+    db.User.findOne = async () => ({
+      userId: "user_a",
+      firstName: "Ada",
+      lastName: "Lovelace",
+    });
+    db.Organisation.create = async (data) => ({ orgId: "org_new", ...data });
+    db.UserOrganisation.create = async (data) => data;
+
+    const token = generateAccessToken("a@example.com", "user_a");
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    };
+
+    const badRes = await fetch(`${baseUrl}/organisations`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ orgName: "" }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const okRes = await fetch(`${baseUrl}/organisations`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        orgName: "Uriel Labs",
+        description: "Core engineering org",
+      }),
+    });
+    const okBody = await okRes.json();
+    assert.equal(okRes.status, 201);
+    assert.equal(okBody.data.orgId, "org_new");
   });
 });

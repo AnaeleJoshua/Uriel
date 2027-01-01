@@ -12,8 +12,14 @@ function createProjectModule({
   cache,
   logger,
   isAuthenticated,
+  authorize,
+  organisationRepository,
   projectRepository,
   projectMemberRepository,
+  queueManager,
+  getQueueManager,
+  io,
+  getIo,
 }) {
   const repository = projectRepository || new ProjectRepository(models);
   const memberRepository =
@@ -21,12 +27,16 @@ function createProjectModule({
   const service = new ProjectService({
     projectRepository: repository,
     projectMemberRepository: memberRepository,
+    organisationRepository,
     sequelize,
     eventBus,
     cache,
   });
   const controller = new ProjectController(service, { logger });
-  const router = createProjectRoutes(controller, { isAuthenticated });
+  const router = createProjectRoutes(controller, {
+    isAuthenticated,
+    authorize,
+  });
 
   return {
     router,
@@ -35,7 +45,15 @@ function createProjectModule({
     repository,
     memberRepository,
     registerListeners: () =>
-      registerProjectListeners({ eventBus, cache, logger }),
+      registerProjectListeners({
+        eventBus,
+        cache,
+        logger,
+        queueManager,
+        getQueueManager,
+        io,
+        getIo,
+      }),
   };
 }
 

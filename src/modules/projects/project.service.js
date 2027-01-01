@@ -9,12 +9,14 @@ class ProjectService {
   constructor({
     projectRepository,
     projectMemberRepository,
+    organisationRepository,
     sequelize,
     eventBus,
     cache,
   }) {
     this.projectRepository = projectRepository;
     this.projectMemberRepository = projectMemberRepository;
+    this.organisationRepository = organisationRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
     this.cache = cache;
@@ -65,8 +67,29 @@ class ProjectService {
     return project;
   }
 
-  async updateProject(projectId, data) {
+  async _ensureProjectBelongsToOrg(projectId, organisationId, transaction) {
+    if (!organisationId || typeof this.projectRepository.findById !== "function") {
+      return;
+    }
+    const existing = await this.projectRepository.findById(projectId, {
+      attributes: ["projectId", "organisationId"],
+      transaction,
+    });
+    if (!existing) {
+      throw new NotFoundError("Project not found");
+    }
+    if (existing.organisationId && existing.organisationId !== organisationId) {
+      throw new NotFoundError("Project not found");
+    }
+  }
+
+  async updateProject(projectId, data, organisationId) {
     const project = await withTransaction(this.sequelize, async (transaction) => {
+      await this._ensureProjectBelongsToOrg(
+        projectId,
+        organisationId,
+        transaction,
+      );
       const updated = await this.projectRepository.update(projectId, data, {
         transaction,
       });
@@ -88,8 +111,13 @@ class ProjectService {
     return project;
   }
 
-  async archiveProject(projectId) {
+  async archiveProject(projectId, organisationId) {
     const project = await withTransaction(this.sequelize, async (transaction) => {
+      await this._ensureProjectBelongsToOrg(
+        projectId,
+        organisationId,
+        transaction,
+      );
       const archived = await this.projectRepository.archive(projectId, {
         transaction,
       });
@@ -106,8 +134,13 @@ class ProjectService {
     return project;
   }
 
-  async unArchiveProject(projectId) {
+  async unArchiveProject(projectId, organisationId) {
     const project = await withTransaction(this.sequelize, async (transaction) => {
+      await this._ensureProjectBelongsToOrg(
+        projectId,
+        organisationId,
+        transaction,
+      );
       const unarchived = await this.projectRepository.unArchive(projectId, {
         transaction,
       });
@@ -124,8 +157,13 @@ class ProjectService {
     return project;
   }
 
-  async deleteProject(projectId) {
+  async deleteProject(projectId, organisationId) {
     await withTransaction(this.sequelize, async (transaction) => {
+      await this._ensureProjectBelongsToOrg(
+        projectId,
+        organisationId,
+        transaction,
+      );
       const deletedCount = await this.projectRepository.delete(projectId, {
         transaction,
       });
@@ -141,7 +179,25 @@ class ProjectService {
     return true;
   }
 
-  async getAllProjects() {
+  async getAllProjects(userId) {
+    if (userId && this.organisationRepository) {
+      const organisations =
+        await this.organisationRepository.findAllForUser(userId);
+      const orgIds = [...new Set(organisations.map((org) => org.orgId))];
+      if (orgIds.length === 0) {
+        return [];
+      }
+
+      const grouped = await Promise.all(
+        orgIds.map((organisationId) =>
+          this._readThroughCache(`org:${organisationId}:projects`, () =>
+            this.projectRepository.findActiveByOrganisation(organisationId),
+          ),
+        ),
+      );
+      return grouped.flat();
+    }
+
     return this._readThroughCache("projects:active", () =>
       this.projectRepository.findAll({ isArchived: false }),
     );
@@ -153,14 +209,27 @@ class ProjectService {
     );
   }
 
-  async getProjectById(projectId) {
-    return this._readThroughCache(`project:${projectId}`, async () => {
-      const project = await this.projectRepository.findById(projectId);
-      if (!project) {
-        throw new NotFoundError("Project not found");
-      }
-      return project;
-    });
+  async getProjectById(projectId, organisationId) {
+    const project = await this._readThroughCache(
+      `project:${projectId}`,
+      async () => {
+        const found = await this.projectRepository.findById(projectId);
+        if (!found) {
+          throw new NotFoundError("Project not found");
+        }
+        return found;
+      },
+    );
+
+    if (
+      organisationId &&
+      project.organisationId &&
+      project.organisationId !== organisationId
+    ) {
+      throw new NotFoundError("Project not found");
+    }
+
+    return project;
   }
 }
 

@@ -10,6 +10,10 @@ class ProjectRepository extends BaseRepository {
     return this.findOne({ projectId }, options);
   }
 
+  async findActiveByOrganisation(organisationId, options = {}) {
+    return this.findAll({ organisationId, isArchived: false }, options);
+  }
+
   async update(projectId, data, options = {}) {
     const [, rows] = await this.model.update(data, {
       where: { projectId },

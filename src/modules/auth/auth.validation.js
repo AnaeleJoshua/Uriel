@@ -22,9 +22,14 @@ const confirmPasswordResetSchema = Joi.object({
   password: Joi.string().min(8).max(128).required(),
 }).unknown(false);
 
+const confirmEmailQuerySchema = Joi.object({
+  token: Joi.string().trim().min(1).required(),
+}).unknown(false);
+
 module.exports = {
   registerSchema,
   loginSchema,
   resetPasswordRequestSchema,
   confirmPasswordResetSchema,
+  confirmEmailQuerySchema,
 };

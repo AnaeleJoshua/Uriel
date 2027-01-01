@@ -41,6 +41,7 @@ class ProjectController {
     const project = await this.projectService.updateProject(
       req.params.projectId,
       payload,
+      req.params.organisationId,
     );
     return res.status(200).json(project);
   }
@@ -48,6 +49,7 @@ class ProjectController {
   async archiveProject(req, res) {
     const project = await this.projectService.archiveProject(
       req.params.projectId,
+      req.params.organisationId,
     );
     return res.status(200).json(project);
   }
@@ -55,24 +57,29 @@ class ProjectController {
   async unArchiveProject(req, res) {
     const project = await this.projectService.unArchiveProject(
       req.params.projectId,
+      req.params.organisationId,
     );
     return res.status(200).json(project);
   }
 
   async deleteProject(req, res) {
-    await this.projectService.deleteProject(req.params.projectId);
+    await this.projectService.deleteProject(
+      req.params.projectId,
+      req.params.organisationId,
+    );
     return res.status(204).send();
   }
 
   async getProjectById(req, res) {
     const project = await this.projectService.getProjectById(
       req.params.projectId,
+      req.params.organisationId,
     );
     return res.status(200).json(project);
   }
 
   async getAllProjects(req, res) {
-    const projects = await this.projectService.getAllProjects();
+    const projects = await this.projectService.getAllProjects(req.user?.userId);
     return res.status(200).json(projects);
   }
 

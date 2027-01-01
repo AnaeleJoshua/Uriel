@@ -1,3 +1,4 @@
+const http = require("http");
 const express = require("express");
 const dotenv = require("dotenv");
 dotenv.config();
@@ -32,6 +33,8 @@ const defaultEventBus = require("./src/shared/events/EventBus");
 const defaultCacheManager = require("./src/infrastructure/cache/CacheManager");
 const defaultStorageProvider = require("./src/infrastructure/storage/CloudinaryProvider");
 const { createEmailProvider } = require("./src/infrastructure/email");
+const { createQueueManager } = require("./src/infrastructure/queue/QueueManager");
+const createSocketServer = require("./src/socket");
 const defaultModels = require("./src/infrastructure/database/models");
 
 const createUserModule = require("./src/modules/users");
@@ -98,6 +101,10 @@ function createApp(deps = {}) {
     });
 
   const app = express();
+  app.locals.io = deps.io || null;
+  app.locals.queueManager = deps.queueManager || null;
+  const getIo = () => app.locals.io;
+  const getQueueManager = () => app.locals.queueManager;
 
   // Respect X-Forwarded-For behind reverse proxies so rate limiting keys per client IP
   app.set("trust proxy", 1);
@@ -147,6 +154,8 @@ function createApp(deps = {}) {
     isAuthenticated,
     upload,
     organisationRepository,
+    getQueueManager,
+    getIo,
   });
   const membershipModule = createMembershipModule({
     models,
@@ -157,6 +166,8 @@ function createApp(deps = {}) {
     isAuthenticated,
     organisationRepository,
     userRepository: userModule.repository,
+    getQueueManager,
+    getIo,
   });
   const organisationModule = createOrganisationModule({
     models,
@@ -170,6 +181,8 @@ function createApp(deps = {}) {
     userRepository: userModule.repository,
     membershipRouter: membershipModule.router,
     authorize: membershipModule.authorize,
+    getQueueManager,
+    getIo,
   });
   const authModule = createAuthModule({
     userRepository: userModule.repository,
@@ -184,6 +197,8 @@ function createApp(deps = {}) {
     isProduction,
     getRefreshSecret,
     getAppBaseUrl,
+    getQueueManager,
+    getIo,
   });
   const projectModule = createProjectModule({
     models,
@@ -192,6 +207,10 @@ function createApp(deps = {}) {
     cache,
     logger,
     isAuthenticated,
+    authorize: membershipModule.authorize,
+    organisationRepository,
+    getQueueManager,
+    getIo,
   });
   const taskModule = createTaskModule({
     models,
@@ -202,6 +221,8 @@ function createApp(deps = {}) {
     isAuthenticated,
     projectRepository: projectModule.repository,
     userRepository: userModule.repository,
+    getQueueManager,
+    getIo,
   });
 
   app.locals.modules = {
@@ -258,20 +279,47 @@ async function startServer() {
     await authenticateDatabase();
 
     // Optional Redis connection (non-fatal if Redis is unavailable in dev)
-    initRedis().catch((err) => {
+    let redisConnected = false;
+    try {
+      await initRedis();
+      redisConnected = true;
+    } catch (err) {
       defaultLogger.warn(
         { err: { name: err.name, message: err.message } },
-        "Redis unavailable at startup; token blacklisting disabled until connected",
+        "Redis unavailable at startup; token blacklisting, queues, and Redis socket adapter disabled until connected",
       );
-    });
+    }
 
     const emailProvider = createEmailProvider({
       config: defaultConfig,
       logger: defaultLogger,
     });
-    const app = createApp({ emailProvider });
+    const queueManager = redisConnected
+      ? createQueueManager({
+          redisUrl: defaultConfig.redis.url,
+          logger: defaultLogger,
+        })
+      : null;
+    if (queueManager) {
+      queueManager.startDefaultWorkers({
+        emailProvider,
+        auditLogModel: defaultModels.AuditLog,
+      });
+    }
+
+    const app = createApp({ emailProvider, queueManager });
     const { user, auth, membership, organisation, project, task } =
       app.locals.modules;
+
+    const server = http.createServer(app);
+    const io = await createSocketServer(server, {
+      config: defaultConfig,
+      logger: defaultLogger,
+      membershipRepository: membership.repository,
+      projectMemberRepository: project.memberRepository,
+      useRedisAdapter: redisConnected,
+    });
+    app.locals.io = io;
 
     // Register domain event listeners via each module's public API
     registerAllListeners([
@@ -284,14 +332,14 @@ async function startServer() {
     ]);
 
     const port = defaultConfig.port;
-    const server = app.listen(port, () => {
+    server.listen(port, () => {
       defaultLogger.info(
         { port, env: defaultConfig.nodeEnv },
         "Uriel server listening",
       );
     });
 
-    return { app, server };
+    return { app, server, io, queueManager };
   } catch (err) {
     defaultLogger.error(
       { err: { name: err.name, message: err.message } },

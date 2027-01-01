@@ -1,7 +1,10 @@
 const express = require("express");
 const defaultIsAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
 const validate = require("../../shared/middleware/validate");
-const { createOrganisationSchema } = require("./organisation.validation");
+const {
+  createOrganisationSchema,
+  orgParamsSchema,
+} = require("./organisation.validation");
 
 function createOrganisationRoutes(
   organisationController,
@@ -22,6 +25,7 @@ function createOrganisationRoutes(
 
   router.get("/:orgId", [
     isAuthenticated.check,
+    validate(orgParamsSchema, "params", 400),
     authorize.requireOrgMember,
     organisationController.getOrganisationById,
   ]);
