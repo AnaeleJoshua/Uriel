@@ -12,7 +12,7 @@ function createAuthorize(membershipRepository) {
   function authorizeRoles(allowedRoles = ORG_ALL) {
     return async (req, res, next) => {
       try {
-        const { orgId } = req.params;
+        const orgId = req.params.orgId || req.params.organisationId;
         const userId = req.user?.userId;
 
         if (!userId) {

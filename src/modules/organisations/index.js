@@ -16,6 +16,10 @@ function createOrganisationModule({
   userRepository,
   membershipRouter,
   authorize,
+  queueManager,
+  getQueueManager,
+  io,
+  getIo,
 }) {
   const repository = organisationRepository || new OrganisationRepository(models);
   const service = new OrganisationService({
@@ -40,7 +44,15 @@ function createOrganisationModule({
     controller,
     repository,
     registerListeners: () =>
-      registerOrganisationListeners({ eventBus, cache, logger }),
+      registerOrganisationListeners({
+        eventBus,
+        cache,
+        logger,
+        queueManager,
+        getQueueManager,
+        io,
+        getIo,
+      }),
   };
 }
 

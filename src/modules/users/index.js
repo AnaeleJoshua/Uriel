@@ -16,6 +16,10 @@ function createUserModule({
   upload,
   userRepository,
   organisationRepository,
+  queueManager,
+  getQueueManager,
+  io,
+  getIo,
 }) {
   const repository = userRepository || new UserRepository(models);
   const service = new UserService({
@@ -34,7 +38,16 @@ function createUserModule({
     service,
     controller,
     repository,
-    registerListeners: () => registerUserListeners({ eventBus, cache, logger }),
+    registerListeners: () =>
+      registerUserListeners({
+        eventBus,
+        cache,
+        logger,
+        queueManager,
+        getQueueManager,
+        io,
+        getIo,
+      }),
   };
 }
 

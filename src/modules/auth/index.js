@@ -22,6 +22,10 @@ function createAuthModule({
   tokenService,
   passwordHasher,
   idGenerator,
+  queueManager,
+  getQueueManager,
+  io,
+  getIo,
 }) {
   const authTokenService = new AuthTokenService({
     userRepository,
@@ -76,7 +80,16 @@ function createAuthModule({
     passwordResetService,
     controller,
     registerListeners: () =>
-      registerAuthListeners({ eventBus, emailProvider, logger, tokenService }),
+      registerAuthListeners({
+        eventBus,
+        emailProvider,
+        logger,
+        tokenService,
+        queueManager,
+        getQueueManager,
+        io,
+        getIo,
+      }),
   };
 }
 

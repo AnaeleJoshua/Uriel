@@ -16,6 +16,10 @@ function createTaskModule({
   userRepository,
   taskRepository,
   taskAssignmentRepository,
+  queueManager,
+  getQueueManager,
+  io,
+  getIo,
 }) {
   const repository = taskRepository || new TaskRepository(models);
   const assignmentRepository =
@@ -37,7 +41,16 @@ function createTaskModule({
     controller,
     repository,
     assignmentRepository,
-    registerListeners: () => registerTaskListeners({ eventBus, cache, logger }),
+    registerListeners: () =>
+      registerTaskListeners({
+        eventBus,
+        cache,
+        logger,
+        queueManager,
+        getQueueManager,
+        io,
+        getIo,
+      }),
   };
 }
 

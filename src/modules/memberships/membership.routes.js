@@ -2,7 +2,10 @@ const express = require("express");
 const defaultIsAuthenticated = require("../../shared/middleware/IsAuthenticatedMiddleware");
 const validate = require("../../shared/middleware/validate");
 const { ORG_ROLES, ORG_MANAGEMENT } = require("../../shared/constants/roles");
-const { memberUserIdSchema } = require("./membership.validation");
+const {
+  memberUserIdSchema,
+  membershipParamsSchema,
+} = require("./membership.validation");
 
 function createMembershipRoutes(
   membershipController,
@@ -13,12 +16,14 @@ function createMembershipRoutes(
 
   router.get("/:orgId/allUsers", [
     isAuthenticated.check,
+    validate(membershipParamsSchema, "params", 400),
     authorize(ORG_MANAGEMENT),
     membershipController.getAllOrganisationUsers,
   ]);
 
   router.post("/:orgId/addUser", [
     isAuthenticated.check,
+    validate(membershipParamsSchema, "params", 400),
     authorize(ORG_MANAGEMENT),
     validate(memberUserIdSchema, "body", 400),
     membershipController.addUserToOrganisation,
@@ -26,6 +31,7 @@ function createMembershipRoutes(
 
   router.patch("/:orgId/assign-Admin", [
     isAuthenticated.check,
+    validate(membershipParamsSchema, "params", 400),
     authorize([ORG_ROLES.OWNER]),
     validate(memberUserIdSchema, "body", 400),
     membershipController.assignAdmin,
@@ -33,6 +39,7 @@ function createMembershipRoutes(
 
   router.patch("/:orgId/removeAdmin", [
     isAuthenticated.check,
+    validate(membershipParamsSchema, "params", 400),
     authorize([ORG_ROLES.OWNER]),
     validate(memberUserIdSchema, "body", 400),
     membershipController.removeAdmin,
@@ -40,6 +47,7 @@ function createMembershipRoutes(
 
   router.delete("/:orgId/remove-user", [
     isAuthenticated.check,
+    validate(membershipParamsSchema, "params", 400),
     authorize(ORG_MANAGEMENT),
     validate(memberUserIdSchema, "body", 400),
     membershipController.removeUserFromOrganisation,
@@ -48,6 +56,7 @@ function createMembershipRoutes(
   // Dedicated self-leave handler: derives member ID from req.user.userId only
   router.post("/:orgId/leave", [
     isAuthenticated.check,
+    validate(membershipParamsSchema, "params", 400),
     authorize.requireOrgMember,
     membershipController.leaveOrganisation,
   ]);

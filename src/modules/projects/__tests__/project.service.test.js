@@ -190,4 +190,31 @@ describe("ProjectService (src/modules/projects)", () => {
       NotFoundError,
     );
   });
+
+  it("getAllProjects(userId) scopes active projects to the user's organisations", async () => {
+    const queriedOrgs = [];
+    const service = new ProjectService({
+      projectRepository: {
+        findActiveByOrganisation: async (orgId) => {
+          queriedOrgs.push(orgId);
+          return [{ projectId: `proj_${orgId}`, organisationId: orgId }];
+        },
+      },
+      projectMemberRepository: {},
+      organisationRepository: {
+        findAllForUser: async (userId) =>
+          userId === "user_1"
+            ? [{ orgId: "org_1" }, { orgId: "org_2" }, { orgId: "org_1" }]
+            : [],
+      },
+      sequelize: createMockSequelize(),
+    });
+
+    const scoped = await service.getAllProjects("user_1");
+    assert.deepEqual(queriedOrgs, ["org_1", "org_2"]);
+    assert.equal(scoped.length, 2);
+
+    const empty = await service.getAllProjects("user_none");
+    assert.deepEqual(empty, []);
+  });
 });
