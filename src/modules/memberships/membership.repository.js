@@ -37,6 +37,28 @@ class MembershipRepository extends BaseRepository {
     );
   }
 
+  async listUserOrgIds(userId, options = {}) {
+    const rows = await this.model.findAll({
+      where: { userId },
+      attributes: ["orgId"],
+      ...options,
+    });
+    return [...new Set(rows.map((row) => row.orgId))];
+  }
+
+  async shareOrganisation(userA, userB, options = {}) {
+    if (!userA || !userB || String(userA) === String(userB)) {
+      return false;
+    }
+    const orgIdsA = await this.listUserOrgIds(userA, options);
+    if (orgIdsA.length === 0) {
+      return false;
+    }
+    const orgIdsB = await this.listUserOrgIds(userB, options);
+    const setA = new Set(orgIdsA);
+    return orgIdsB.some((orgId) => setA.has(orgId));
+  }
+
   async listOrganisationUsers(orgId, options = {}) {
     return this.models.User.findAll({
       attributes: ["userId", "firstName", "lastName", "email"],

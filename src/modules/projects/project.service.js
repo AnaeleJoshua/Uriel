@@ -1,4 +1,4 @@
-const { ORG_ROLES } = require("../../shared/constants/roles");
+const { ORG_ROLES, ORG_MANAGEMENT } = require("../../shared/constants/roles");
 const { NotFoundError } = require("../../shared/errors");
 const withTransaction = require("../../shared/utils/withTransaction");
 const PROJECT_EVENTS = require("./project.events");
@@ -10,6 +10,7 @@ class ProjectService {
     projectRepository,
     projectMemberRepository,
     organisationRepository,
+    membershipRepository,
     sequelize,
     eventBus,
     cache,
@@ -17,6 +18,7 @@ class ProjectService {
     this.projectRepository = projectRepository;
     this.projectMemberRepository = projectMemberRepository;
     this.organisationRepository = organisationRepository;
+    this.membershipRepository = membershipRepository;
     this.sequelize = sequelize;
     this.eventBus = eventBus;
     this.cache = cache;
@@ -188,12 +190,48 @@ class ProjectService {
         return [];
       }
 
+      let allowedProjectIds = null;
+      const getAllowedProjectIds = async () => {
+        if (allowedProjectIds !== null) return allowedProjectIds;
+        if (
+          this.projectMemberRepository &&
+          typeof this.projectMemberRepository.listProjectIdsForUser === "function"
+        ) {
+          const ids =
+            await this.projectMemberRepository.listProjectIdsForUser(userId);
+          allowedProjectIds = new Set(ids);
+        } else {
+          allowedProjectIds = new Set();
+        }
+        return allowedProjectIds;
+      };
+
       const grouped = await Promise.all(
-        orgIds.map((organisationId) =>
-          this._readThroughCache(`org:${organisationId}:projects`, () =>
-            this.projectRepository.findActiveByOrganisation(organisationId),
-          ),
-        ),
+        orgIds.map(async (organisationId) => {
+          const projects = await this._readThroughCache(
+            `org:${organisationId}:projects`,
+            () =>
+              this.projectRepository.findActiveByOrganisation(organisationId),
+          );
+
+          if (!this.membershipRepository) {
+            return projects;
+          }
+
+          const membership = await this.membershipRepository.findMembership(
+            userId,
+            organisationId,
+          );
+          if (!membership) {
+            return [];
+          }
+          if (ORG_MANAGEMENT.includes(membership.role)) {
+            return projects;
+          }
+
+          const allowed = await getAllowedProjectIds();
+          return projects.filter((project) => allowed.has(project.projectId));
+        }),
       );
       return grouped.flat();
     }

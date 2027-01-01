@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
 
 function parseExpiration(rawExp, fallback) {
@@ -23,10 +24,16 @@ function generateAccessToken(email, userId, options = {}) {
 }
 
 /**
- * Generate a long-lived HS256 refresh token tagged with `type: "refresh"`.
+ * Generate a long-lived HS256 refresh token tagged with `type: "refresh"` and
+ * a unique `jti` so rapid rotations produce distinct tokens and hashes.
  */
 function generateRefreshToken(email, userId, options = {}) {
-  const payload = { email, userId, type: "refresh" };
+  const payload = {
+    email,
+    userId,
+    type: "refresh",
+    jti: options.jti || crypto.randomUUID(),
+  };
   const secret = options.secret || process.env.REFRESH_TOKEN_SECRET;
   const expiration = parseExpiration(
     options.expiresIn ||

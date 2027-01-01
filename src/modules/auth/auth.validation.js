@@ -26,10 +26,15 @@ const confirmEmailQuerySchema = Joi.object({
   token: Joi.string().trim().min(1).required(),
 }).unknown(false);
 
+const sessionParamsSchema = Joi.object({
+  sessionId: Joi.string().trim().min(1).required(),
+}).unknown(false);
+
 module.exports = {
   registerSchema,
   loginSchema,
   resetPasswordRequestSchema,
   confirmPasswordResetSchema,
   confirmEmailQuerySchema,
+  sessionParamsSchema,
 };

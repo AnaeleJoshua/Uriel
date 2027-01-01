@@ -8,6 +8,7 @@ const {
   resetPasswordRequestSchema,
   confirmPasswordResetSchema,
   confirmEmailQuerySchema,
+  sessionParamsSchema,
 } = require("./auth.validation");
 
 function createAuthRoutes(
@@ -30,6 +31,14 @@ function createAuthRoutes(
   );
   router.post("/new-access-token", authLimiter, authController.refresh);
   router.post("/logout", isAuthenticated.check, authController.logout);
+  router.post("/logout-all", isAuthenticated.check, authController.logoutAll);
+  router.get("/sessions", isAuthenticated.check, authController.listSessions);
+  router.delete(
+    "/sessions/:sessionId",
+    isAuthenticated.check,
+    validate(sessionParamsSchema, "params", 400),
+    authController.revokeSession,
+  );
   router.post(
     "/reset-password",
     strictLimiter,

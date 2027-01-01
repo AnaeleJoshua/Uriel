@@ -10,6 +10,48 @@ class ProjectMemberRepository extends BaseRepository {
     return this.findOne({ id: projectMemberId }, options);
   }
 
+  async findActiveMembership(projectId, userId, options = {}) {
+    return this.findOne({ projectId, userId, isActive: true }, options);
+  }
+
+  async findMembership(projectId, userId, options = {}) {
+    return this.findOne({ projectId, userId }, options);
+  }
+
+  async listActiveMembers(projectId, options = {}) {
+    const include = this.models?.User
+      ? [
+          {
+            model: this.models.User,
+            as: "user",
+            attributes: ["userId", "firstName", "lastName", "email"],
+          },
+        ]
+      : undefined;
+
+    return this.model.findAll({
+      where: { projectId, isActive: true },
+      ...(include ? { include } : {}),
+      ...options,
+    });
+  }
+
+  async listProjectIdsForUser(userId, options = {}) {
+    const rows = await this.model.findAll({
+      where: { userId, isActive: true },
+      attributes: ["projectId"],
+      ...options,
+    });
+    return [...new Set(rows.map((row) => row.projectId))];
+  }
+
+  async countActiveOwners(projectId, options = {}) {
+    return this.model.count({
+      where: { projectId, role: "owner", isActive: true },
+      ...options,
+    });
+  }
+
   async update(projectMemberId, data, options = {}) {
     const [, rows] = await this.model.update(data, {
       where: { id: projectMemberId },

@@ -185,6 +185,7 @@ function createApp(deps = {}) {
     getIo,
   });
   const authModule = createAuthModule({
+    models,
     userRepository: userModule.repository,
     organisationRepository,
     membershipRepository: membershipModule.repository,
@@ -209,6 +210,8 @@ function createApp(deps = {}) {
     isAuthenticated,
     authorize: membershipModule.authorize,
     organisationRepository,
+    membershipRepository: membershipModule.repository,
+    userRepository: userModule.repository,
     getQueueManager,
     getIo,
   });
@@ -221,6 +224,8 @@ function createApp(deps = {}) {
     isAuthenticated,
     projectRepository: projectModule.repository,
     userRepository: userModule.repository,
+    membershipRepository: membershipModule.repository,
+    projectMemberRepository: projectModule.memberRepository,
     getQueueManager,
     getIo,
   });
@@ -315,7 +320,9 @@ async function startServer() {
     const io = await createSocketServer(server, {
       config: defaultConfig,
       logger: defaultLogger,
+      userRepository: user.repository,
       membershipRepository: membership.repository,
+      projectRepository: project.repository,
       projectMemberRepository: project.memberRepository,
       useRedisAdapter: redisConnected,
     });

@@ -43,8 +43,12 @@ function registerOrganisationNamespace(
 
       await socket.join(`org:${orgId}`);
       joinedOrgs.add(orgId);
-      if (presence) await presence.setOnline(userId);
-      socket.to(`org:${orgId}`).emit("presence:online", { userId, orgId });
+      const result = presence
+        ? await presence.setOnline(userId, socket.id)
+        : { wentOnline: true };
+      if (!result || result.wentOnline !== false) {
+        socket.to(`org:${orgId}`).emit("presence:online", { userId, orgId });
+      }
       if (typeof ack === "function") ack({ ok: true });
     });
 
@@ -53,7 +57,10 @@ function registerOrganisationNamespace(
       await socket.leave(`org:${orgId}`);
       await socket.leave(`org:${orgId}:chat`);
       joinedOrgs.delete(orgId);
-      socket.to(`org:${orgId}`).emit("presence:offline", { userId, orgId });
+      const stillOnline = presence ? await presence.isOnline(userId) : false;
+      if (!stillOnline) {
+        socket.to(`org:${orgId}`).emit("presence:offline", { userId, orgId });
+      }
     });
 
     socket.on("join:org:chat", async ({ orgId } = {}) => {
@@ -72,13 +79,17 @@ function registerOrganisationNamespace(
     });
 
     socket.on("heartbeat", async () => {
-      if (presence) await presence.heartbeat(userId);
+      if (presence) await presence.heartbeat(userId, socket.id);
     });
 
     socket.on("disconnect", async () => {
-      if (presence) await presence.setOffline(userId);
-      for (const orgId of joinedOrgs) {
-        socket.to(`org:${orgId}`).emit("presence:offline", { userId, orgId });
+      const result = presence
+        ? await presence.setOffline(userId, socket.id)
+        : { wentOffline: true };
+      if (!result || result.wentOffline !== false) {
+        for (const orgId of joinedOrgs) {
+          socket.to(`org:${orgId}`).emit("presence:offline", { userId, orgId });
+        }
       }
       joinedOrgs.clear();
     });

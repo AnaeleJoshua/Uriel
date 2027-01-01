@@ -1,5 +1,6 @@
 const AuthService = require("./auth.service");
 const AuthTokenService = require("./token.service");
+const RefreshTokenRepository = require("./refreshToken.repository");
 const EmailConfirmationService = require("./emailConfirmation.service");
 const PasswordResetService = require("./passwordReset.service");
 const AuthController = require("./auth.controller");
@@ -7,9 +8,11 @@ const createAuthRoutes = require("./auth.routes");
 const { registerAuthListeners } = require("./auth.listeners");
 
 function createAuthModule({
+  models,
   userRepository,
   organisationRepository,
   membershipRepository,
+  refreshTokenRepository,
   sequelize,
   eventBus,
   redisClient,
@@ -27,13 +30,19 @@ function createAuthModule({
   io,
   getIo,
 }) {
+  const activeRefreshTokenRepository =
+    refreshTokenRepository ||
+    (models?.RefreshToken ? new RefreshTokenRepository(models) : null);
+
   const authTokenService = new AuthTokenService({
     userRepository,
+    refreshTokenRepository: activeRefreshTokenRepository,
     redisClient,
     logger,
     isProduction,
     getRefreshSecret,
     tokenService,
+    idGenerator,
   });
   const emailConfirmationService = new EmailConfirmationService({
     userRepository,
@@ -41,6 +50,7 @@ function createAuthModule({
   });
   const passwordResetService = new PasswordResetService({
     userRepository,
+    refreshTokenRepository: activeRefreshTokenRepository,
     eventBus,
     tokenService,
     passwordHasher,
@@ -49,6 +59,7 @@ function createAuthModule({
     userRepository,
     organisationRepository,
     membershipRepository,
+    refreshTokenRepository: activeRefreshTokenRepository,
     sequelize,
     eventBus,
     redisClient,
@@ -76,6 +87,7 @@ function createAuthModule({
     router,
     service,
     tokenService: authTokenService,
+    refreshTokenRepository: activeRefreshTokenRepository,
     emailConfirmationService,
     passwordResetService,
     controller,

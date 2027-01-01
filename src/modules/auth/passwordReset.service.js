@@ -10,11 +10,13 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 class PasswordResetService {
   constructor({
     userRepository,
+    refreshTokenRepository,
     eventBus,
     tokenService = defaultHash,
     passwordHasher = { hash: defaultHash.hashPassword },
   }) {
     this.userRepository = userRepository;
+    this.refreshTokenRepository = refreshTokenRepository;
     this.eventBus = eventBus;
     this.tokenService = tokenService;
     this.passwordHasher = passwordHasher;
@@ -71,6 +73,10 @@ class PasswordResetService {
     user.resetPasswordExpires = null;
     user.refreshToken = null;
     await user.save();
+
+    if (this.refreshTokenRepository) {
+      await this.refreshTokenRepository.revokeAllForUser(user.userId);
+    }
 
     if (this.eventBus) {
       this.eventBus.emit(AUTH_EVENTS.PASSWORD_RESET_COMPLETED, {

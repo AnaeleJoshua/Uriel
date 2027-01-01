@@ -69,12 +69,12 @@ async function createSocketServer(httpServer, deps = {}) {
     const userId = socket.user?.userId;
     if (userId) {
       await socket.join(`user:${userId}`);
-      await presence.setOnline(userId);
+      await presence.setOnline(userId, socket.id);
     }
     logger.info({ socketId: socket.id, userId }, "New socket connection");
 
     socket.on("disconnect", async () => {
-      if (userId) await presence.setOffline(userId);
+      if (userId) await presence.setOffline(userId, socket.id);
       logger.info({ socketId: socket.id, userId }, "Socket disconnected");
     });
   });
@@ -89,9 +89,16 @@ async function createSocketServer(httpServer, deps = {}) {
   registerProjectNamespace(io, {
     socketAuth,
     projectMemberRepository: deps.projectMemberRepository,
+    projectRepository: deps.projectRepository,
+    membershipRepository: deps.membershipRepository,
     logger,
   });
-  registerDirectMessageNamespace(io, { socketAuth });
+  registerDirectMessageNamespace(io, {
+    socketAuth,
+    userRepository: deps.userRepository,
+    membershipRepository: deps.membershipRepository,
+    logger,
+  });
 
   io.closeAll = async () => {
     await new Promise((resolve) => io.close(resolve));
